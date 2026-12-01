@@ -885,8 +885,17 @@
  * centrate, stanno bene così.
  */
 @media (min-width: 1024px) and (pointer: fine) and (hover: hover) {
+  /*
+   * ROTELLA DEL MOUSE
+   * Sul telefono il body ha "overflow-x: hidden" e "overscroll-behavior:
+   * none". Insieme lo rendono un contenitore di scorrimento a sé che NON
+   * passa lo scorrimento alla pagina: su computer la rotella girava a vuoto.
+   * Qui il body torna un elemento normale e a scorrere è la pagina intera
+   * (il taglio orizzontale resta comunque su <html>).
+   */
   body {
     background-color: var(--color-background);
+    overflow: visible;
   }
 
   .app-frame {
