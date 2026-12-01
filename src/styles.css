@@ -1026,3 +1026,59 @@
     scrollbar-width: thin;
   }
 }
+
+/*
+ * PAGINE DI ACCESSO SU COMPUTER (components/AuthLayout.tsx)
+ * Invece della cornice da telefono: schermo diviso a metà, presentazione
+ * dell'app a sinistra e modulo di accesso a destra. Annulla la cornice
+ * applicata a .app-page qui sopra.
+ */
+@media (min-width: 1024px) and (pointer: fine) and (hover: hover) {
+  .app-page.auth-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    transform: none;
+    margin: 0;
+    width: 100%;
+    max-width: none;
+    height: auto;
+    min-height: 100vh;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background-color: var(--color-background);
+  }
+
+  .auth-hero {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 2rem;
+    padding: 3rem 3.5rem;
+    overflow: hidden;
+    isolation: isolate;
+    background-image: var(--gradient-hero);
+    border-right: 1px solid var(--color-border);
+  }
+
+  /* Alone verde sfumato dietro al titolo: stesso linguaggio del vetro. */
+  .auth-hero::before {
+    content: "";
+    position: absolute;
+    inset: auto -20% -30% auto;
+    width: 70%;
+    height: 70%;
+    z-index: -1;
+    border-radius: 9999px;
+    background: radial-gradient(
+      closest-side,
+      color-mix(in oklab, var(--accent-lime) 22%, transparent),
+      transparent
+    );
+    filter: blur(40px);
+    pointer-events: none;
+  }
+}

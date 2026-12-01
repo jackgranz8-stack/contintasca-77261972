@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { AuthLayout } from "@/components/AuthLayout";
 import { toast } from "sonner";
 import { ArrowBigUp, Eye, EyeOff, KeyRound, Loader2 } from "lucide-react";
 import { db } from "@/integrations/external/client";
@@ -84,7 +85,7 @@ function ResetPasswordPage() {
   };
 
   return (
-    <div className="app-page mx-auto w-full max-w-[430px] px-5 pt-[calc(env(safe-area-inset-top,0px)+56px)] pb-[calc(env(safe-area-inset-bottom,0px)+64px)]">
+    <AuthLayout>
       <span className="lime-fill flex h-14 w-14 items-center justify-center rounded-2xl">
         <KeyRound size={24} />
       </span>
@@ -150,6 +151,6 @@ function ResetPasswordPage() {
       >
         Torna all&apos;accesso
       </button>
-    </div>
+    </AuthLayout>
   );
 }
