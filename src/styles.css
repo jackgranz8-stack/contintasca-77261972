@@ -898,6 +898,54 @@
     overflow: visible;
   }
 
+  /*
+   * TESTO SELEZIONABILE
+   * Sul telefono la selezione è spenta (un tocco lungo non deve evidenziare
+   * scritte a caso). Su computer invece serve: copiare un importo, una
+   * descrizione, un totale. Restano non selezionabili solo pulsanti e
+   * link, così un clic un po' trascinato non evidenzia la loro scritta.
+   */
+  body {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
+  button,
+  a,
+  [role="button"],
+  .app-sidebar {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  /*
+   * CURSORE "MANINA"
+   * Tailwind di serie lascia la freccia anche sui pulsanti. Su computer la
+   * manina è il segnale che una cosa si può cliccare: si attiva su pulsanti,
+   * link, etichette dei campi, menu a tendina, caselle e selettori di data.
+   * Sui pulsanti disattivati compare invece il divieto.
+   */
+  button,
+  a[href],
+  [role="button"],
+  [role="tab"],
+  label[for],
+  select,
+  summary,
+  input[type="checkbox"],
+  input[type="radio"],
+  input[type="date"],
+  input[type="month"],
+  input[type="color"],
+  input[type="file"] {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  [aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+
   .app-frame {
     display: grid;
     grid-template-columns: 248px minmax(0, 1fr);
