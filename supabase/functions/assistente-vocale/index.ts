@@ -507,15 +507,32 @@ function rispondi(interpretazione, transazioni, categorie, oggi) {
       const [ya, ma] = inizio.split("-").map(Number);
       const [yb, mb] = fine.split("-").map(Number);
       const mesi = Math.max(1, ((yb ?? 0) - (ya ?? 0)) * 12 + ((mb ?? 0) - (ma ?? 0)) + 1);
-      return {
-        valore: eur(arrotonda(somma(scelte) / mesi)),
+      const tot = somma(scelte);
+      const risposta = {
+        valore: eur(arrotonda(tot / mesi)),
         frase: frase(
           "In media al mese",
           chi,
           quandoBreve,
-          `\xB7 ${eur(arrotonda(somma(scelte)))} in ${mesi} ${mesi === 1 ? "mese" : "mesi"}`
+          `\xB7 ${eur(arrotonda(tot))} in ${mesi} ${mesi === 1 ? "mese" : "mesi"}`
         )
       };
+      const per = /* @__PURE__ */ new Map();
+      for (const t of scelte) per.set(t.categoria, (per.get(t.categoria) ?? 0) + t.importo);
+      if (i.categorie.length !== 1 && per.size > 1) {
+        risposta.righe = [...per.entries()].sort((a, b) => b[1] - a[1]).map(([id, v]) => {
+          const c = categorie.find((x) => x.id === id);
+          return {
+            etichetta: c?.nome ?? "Categoria eliminata",
+            valore: eur(arrotonda(v / mesi)),
+            nota: tot > 0 ? `${Math.round(v / tot * 100)}%` : void 0,
+            numero: arrotonda(v / mesi),
+            colore: c?.colore
+          };
+        });
+        risposta.grafico = "barre";
+      }
+      return risposta;
     }
     case "piu_care": {
       const righe = [...scelte].sort((a, b) => b.importo - a.importo).slice(0, i.limite).map((t) => ({
@@ -1415,7 +1432,7 @@ Non conosci le spese dell'utente: descrivi solo cosa fare.
 
 aggiungi \u2192 "spesa": {"importo": numero in euro (totale: "2 caff\xE8 da 1,20" = 2.4), "descrizione": 1-4 parole con iniziale maiuscola, "data": "AAAA-MM-GG" (oggi se non detta), "categoria": id | null}
 domanda \u2192 "domanda": {"tipo": "totale"|"per_categoria"|"per_mese"|"media_mensile"|"piu_care"|"frequenti"|"confronto"|"ultima", "periodo": Periodo, "confronto": Periodo|null, "categorie": [id], "testo": parola da cercare nella descrizione | null, "limite": numero|null}
-  totale = quanto ho speso (default); per_categoria = in cosa spendo di pi\xF9; per_mese = andamento; media_mensile; piu_care = spese pi\xF9 alte; frequenti; confronto = due periodi (se il secondo manca, il precedente); ultima = quando l'ultima volta.
+  totale = quanto ho speso (default); per_categoria = in cosa spendo di pi\xF9; per_mese = andamento; media_mensile = media al mese, anche per categoria ("media mensile per categoria": categorie [], mai per_categoria); piu_care = spese pi\xF9 alte; frequenti; confronto = due periodi (se il secondo manca, il precedente); ultima = quando l'ultima volta.
   Senza periodo: "quanto ho speso" \u2192 mese_corrente, il resto \u2192 tutto.
 elimina \u2192 "riferimento": {"ultima": true se dice "l'ultima spesa"/"quella appena messa", "testo": parola della descrizione | null, "importo": numero | null, "periodo": Periodo | null}
 modifica \u2192 "riferimento" come sopra + "modifiche": {"importo"?: numero, "descrizione"?: string, "data"?: "AAAA-MM-GG", "categoria"?: id}. Metti solo i campi da cambiare. "la pizza di ieri era 20 euro" \u2192 riferimento {testo:"pizza", periodo: {"tipo":"intervallo","da":ieri,"a":ieri}}, modifiche {importo:20}.

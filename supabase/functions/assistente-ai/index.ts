@@ -78,7 +78,7 @@ Significato di "tipo":
 - totale: quanto ho speso. È il default per "quanto".
 - per_categoria: suddivisione per categoria ("in cosa spendo di più", "dove vanno i soldi").
 - per_mese: andamento mese per mese.
-- media_mensile: quanto spendo in media al mese.
+- media_mensile: quanto spendo in media al mese, in totale o PER CATEGORIA ("media mensile per categoria", "quanto spendo al mese in ogni categoria"). Per la suddivisione di tutte le categorie lascia "categorie": [] (l'app mostra da sola la media di ognuna). Mai per_categoria quando la domanda dice "media" o "al mese".
 - piu_care: le spese singole più alte ("la spesa più cara", "le 3 spese più grandi"). limite = quante (default 5).
 - frequenti: le spese che faccio più spesso. limite = quante.
 - confronto: due periodi a confronto ("rispetto al mese scorso", "più o meno dell'anno scorso"). periodo = il primo, confronto = il secondo. Se il secondo non è detto, usa il periodo precedente (mese_corrente → mese_scorso, anno_corrente → anno_scorso).
@@ -97,6 +97,7 @@ Regole:
 Esempi (oggi = 2026-10-26, categorie: cibo=Cibo, auto=Auto, casa=Casa):
 "quanto ho speso in benzina quest'anno?" → {"tipo":"totale","periodo":{"tipo":"anno_corrente"},"confronto":null,"categorie":[],"testo":"benzina","limite":null,"messaggio":null}
 "quanto spendo al mese per mangiare?" → {"tipo":"media_mensile","periodo":{"tipo":"tutto"},"confronto":null,"categorie":["cibo"],"testo":null,"limite":null,"messaggio":null}
+"dimmi la media mensile di spesa per categoria" → {"tipo":"media_mensile","periodo":{"tipo":"tutto"},"confronto":null,"categorie":[],"testo":null,"limite":null,"messaggio":null}
 "ad agosto ho speso più o meno di luglio per l'auto?" → {"tipo":"confronto","periodo":{"tipo":"mese","valore":"2026-08"},"confronto":{"tipo":"mese","valore":"2026-07"},"categorie":["auto"],"testo":null,"limite":null,"messaggio":null}
 "le 3 spese più care dell'estate" → {"tipo":"piu_care","periodo":{"tipo":"intervallo","da":"2026-06-01","a":"2026-08-31"},"confronto":null,"categorie":[],"testo":null,"limite":3,"messaggio":null}
 "quando ho fatto l'ultima volta la spesa all'esselunga?" → {"tipo":"ultima","periodo":{"tipo":"tutto"},"confronto":null,"categorie":[],"testo":"esselunga","limite":null,"messaggio":null}

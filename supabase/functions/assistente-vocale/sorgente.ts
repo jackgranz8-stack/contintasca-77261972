@@ -241,7 +241,7 @@ Non conosci le spese dell'utente: descrivi solo cosa fare.
 
 aggiungi → "spesa": {"importo": numero in euro (totale: "2 caffè da 1,20" = 2.4), "descrizione": 1-4 parole con iniziale maiuscola, "data": "AAAA-MM-GG" (oggi se non detta), "categoria": id | null}
 domanda → "domanda": {"tipo": "totale"|"per_categoria"|"per_mese"|"media_mensile"|"piu_care"|"frequenti"|"confronto"|"ultima", "periodo": Periodo, "confronto": Periodo|null, "categorie": [id], "testo": parola da cercare nella descrizione | null, "limite": numero|null}
-  totale = quanto ho speso (default); per_categoria = in cosa spendo di più; per_mese = andamento; media_mensile; piu_care = spese più alte; frequenti; confronto = due periodi (se il secondo manca, il precedente); ultima = quando l'ultima volta.
+  totale = quanto ho speso (default); per_categoria = in cosa spendo di più; per_mese = andamento; media_mensile = media al mese, anche per categoria ("media mensile per categoria": categorie [], mai per_categoria); piu_care = spese più alte; frequenti; confronto = due periodi (se il secondo manca, il precedente); ultima = quando l'ultima volta.
   Senza periodo: "quanto ho speso" → mese_corrente, il resto → tutto.
 elimina → "riferimento": {"ultima": true se dice "l'ultima spesa"/"quella appena messa", "testo": parola della descrizione | null, "importo": numero | null, "periodo": Periodo | null}
 modifica → "riferimento" come sopra + "modifiche": {"importo"?: numero, "descrizione"?: string, "data"?: "AAAA-MM-GG", "categoria"?: id}. Metti solo i campi da cambiare. "la pizza di ieri era 20 euro" → riferimento {testo:"pizza", periodo: {"tipo":"intervallo","da":ieri,"a":ieri}}, modifiche {importo:20}.

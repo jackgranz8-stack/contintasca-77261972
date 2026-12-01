@@ -521,15 +521,37 @@ export function rispondi(
       const [ya, ma] = inizio.split("-").map(Number);
       const [yb, mb] = fine.split("-").map(Number);
       const mesi = Math.max(1, ((yb ?? 0) - (ya ?? 0)) * 12 + ((mb ?? 0) - (ma ?? 0)) + 1);
-      return {
-        valore: eur(arrotonda(somma(scelte) / mesi)),
+      const tot = somma(scelte);
+      const risposta: Risposta = {
+        valore: eur(arrotonda(tot / mesi)),
         frase: frase(
           "In media al mese",
           chi,
           quandoBreve,
-          `· ${eur(arrotonda(somma(scelte)))} in ${mesi} ${mesi === 1 ? "mese" : "mesi"}`,
+          `· ${eur(arrotonda(tot))} in ${mesi} ${mesi === 1 ? "mese" : "mesi"}`,
         ),
       };
+      // Se la domanda non riguarda una sola categoria, si aggiunge la media
+      // di ognuna: "quanto spendo in media al mese per categoria?". Tutte
+      // divise per gli stessi mesi, così la somma delle righe torna col totale.
+      const per = new Map<string, number>();
+      for (const t of scelte) per.set(t.categoria, (per.get(t.categoria) ?? 0) + t.importo);
+      if (i.categorie.length !== 1 && per.size > 1) {
+        risposta.righe = [...per.entries()]
+          .sort((a, b) => b[1] - a[1])
+          .map(([id, v]) => {
+            const c = categorie.find((x) => x.id === id);
+            return {
+              etichetta: c?.nome ?? "Categoria eliminata",
+              valore: eur(arrotonda(v / mesi)),
+              nota: tot > 0 ? `${Math.round((v / tot) * 100)}%` : undefined,
+              numero: arrotonda(v / mesi),
+              colore: c?.colore,
+            };
+          });
+        risposta.grafico = "barre";
+      }
+      return risposta;
     }
 
     case "piu_care": {
