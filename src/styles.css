@@ -1082,3 +1082,55 @@
     pointer-events: none;
   }
 }
+
+/*
+ * ONBOARDING SU COMPUTER (components/Onboarding.tsx)
+ * Come le pagine di accesso: schermo diviso, elenco dei passaggi a sinistra
+ * e passaggio corrente a destra, al posto della cornice da telefono.
+ */
+@media (min-width: 1024px) and (pointer: fine) and (hover: hover) {
+  .app-page.onb-split {
+    display: grid;
+    grid-template-columns: 400px minmax(0, 1fr);
+    transform: none;
+    margin: 0;
+    width: 100%;
+    max-width: none;
+    height: 100vh;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background-color: var(--color-background);
+  }
+
+  .onb-hero {
+    position: relative;
+    height: 100vh;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 2rem;
+    padding: 3rem 2.5rem;
+    overflow: hidden;
+    isolation: isolate;
+    background-image: var(--gradient-hero);
+    border-right: 1px solid var(--color-border);
+  }
+
+  .onb-hero::before {
+    content: "";
+    position: absolute;
+    inset: auto -30% -25% auto;
+    width: 90%;
+    height: 60%;
+    z-index: -1;
+    border-radius: 9999px;
+    background: radial-gradient(
+      closest-side,
+      color-mix(in oklab, var(--accent-lime) 20%, transparent),
+      transparent
+    );
+    filter: blur(40px);
+    pointer-events: none;
+  }
+}
