@@ -461,7 +461,7 @@ function StoricoPage() {
             }`}
           >
             <div className="overflow-hidden">
-              <ul className="space-y-2 px-4 pb-4">
+              <ul className="space-y-2 px-4 pb-4 desk:pt-2">
                 {prossime.map((p) => {
                   const c = state.categorie.find((x) => x.id === p.categoria);
                   const Icon = iconFor(c?.icona ?? "wallet");

@@ -15,6 +15,7 @@ import { leggiSpesaLocale, normalizzaSpesaAI, type SpesaLetta } from "@/lib/spes
 import { BottomSheet } from "./BottomSheet";
 import { CHIUSURA_RITARDATA_MS, SuggerimentiDescrizione } from "./SuggerimentiDescrizione";
 import { ConfirmPopup } from "./ConfirmPopup";
+import { useIsDesktop } from "@/hooks/use-desktop";
 
 /**
  * Riporta la pagina in cima dopo che si è aperta la tastiera.
@@ -488,6 +489,26 @@ export function AddExpenseModal({
   // la trova, pensando che l'app non l'abbia salvata.
   const isFutura = data > todayISO();
 
+  /*
+   * SU COMPUTER: Ctrl+Invio (Cmd+Invio su Mac) salva da qualunque campo,
+   * senza dover prendere il mouse. Il riferimento tiene sempre l'ultima
+   * versione di "salva", che dipende dai campi compilati.
+   */
+  const desk = useIsDesktop();
+  const salvaRef = useRef(salva);
+  salvaRef.current = salva;
+  useEffect(() => {
+    if (!open || !desk) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey)) return;
+      if (confermaStop) return;
+      e.preventDefault();
+      salvaRef.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, desk, confermaStop]);
+
   return (
     <BottomSheet open={open} onClose={onClose} fullScreen>
       <div className="mb-2 flex shrink-0 items-center justify-between">
@@ -839,13 +860,26 @@ export function AddExpenseModal({
       </div>
 
       <div
-        className={`shrink-0 pt-3 transition-opacity ${campo ? "pointer-events-none opacity-40" : ""}`}
+        /*
+         * Sul telefono il pulsante si attenua mentre si scrive (la tastiera
+         * copre comunque il fondo). Su computer resta sempre cliccabile:
+         * altrimenti il primo clic dopo aver scritto la descrizione andava a
+         * vuoto.
+         */
+        className={`shrink-0 pt-3 transition-opacity ${
+          campo && !desk ? "pointer-events-none opacity-40" : ""
+        }`}
       >
         <button
           onClick={salva}
-          className="lime-fill w-full rounded-2xl py-3.5 text-base font-semibold active:scale-[0.99]"
+          className="lime-fill flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-base font-semibold active:scale-[0.99]"
         >
           {edit ? "Salva modifiche" : "Salva spesa"}
+          {desk && (
+            <kbd className="rounded-md bg-black/10 px-1.5 py-0.5 font-sans text-[11px] font-semibold">
+              Ctrl+Invio
+            </kbd>
+          )}
         </button>
       </div>
 

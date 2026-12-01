@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { Trash2, type LucideIcon } from "lucide-react";
+import { useIsDesktop } from "@/hooks/use-desktop";
 
 const REVEAL = 76;
 
@@ -36,6 +37,7 @@ export function SwipeToDelete({
   children: React.ReactNode;
 }) {
   const open = openId === id;
+  const desk = useIsDesktop();
   const [offset, setOffset] = useState(0);
   const draggingRef = useRef(false);
   const startRef = useRef({ x: 0, y: 0, base: 0 });
@@ -76,6 +78,32 @@ export function SwipeToDelete({
   };
 
   const shown = draggingRef.current ? offset : open ? -REVEAL : 0;
+
+  /*
+   * SU COMPUTER niente trascinamento (col mouse è scomodo e poco scopribile):
+   * passando sopra la riga compare un piccolo pulsante tondo sull'angolo in
+   * alto a destra, con la stessa icona e la stessa azione dello swipe.
+   */
+  if (desk) {
+    return (
+      <div className={`group relative ${className}`}>
+        {children}
+        <button
+          type="button"
+          aria-label={label}
+          title={label}
+          onClick={onDelete}
+          className={`absolute -top-2 -right-2 z-20 flex h-6 w-6 items-center justify-center rounded-full border border-border bg-popover text-muted-foreground opacity-0 shadow-md transition-opacity group-hover:opacity-100 focus-visible:opacity-100 ${
+            Icon === Trash2
+              ? "hover:border-destructive hover:bg-destructive hover:text-destructive-foreground"
+              : "hover:text-foreground"
+          }`}
+        >
+          <Icon size={12} strokeWidth={2.4} />
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className={`relative overflow-hidden ${className}`}>

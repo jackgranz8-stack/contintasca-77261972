@@ -21,6 +21,7 @@ import {
 import { EditRecurringModal } from "@/components/EditRecurringModal";
 import { EditCategoryModal } from "@/components/EditCategoryModal";
 import { SwipeToDelete } from "@/components/SwipeToDelete";
+import { DESKTOP_QUERY } from "@/hooks/use-desktop";
 import { ConfirmPopup } from "@/components/ConfirmPopup";
 
 export const Route = createFileRoute("/budget")({
@@ -64,7 +65,10 @@ function BudgetPage() {
     giornoSettimana: new Date().getDay(),
     fine: null,
   });
-  const [ricorrentiAperte, setRicorrentiAperte] = useState(false);
+  // Su computer c'è spazio: le ricorrenti partono già aperte nella colonna di destra.
+  const [ricorrentiAperte, setRicorrentiAperte] = useState(
+    () => typeof window !== "undefined" && window.matchMedia(DESKTOP_QUERY).matches,
+  );
 
   const [editingNomeCat, setEditingNomeCat] = useState(false);
   const [ricEdit, setRicEdit] = useState<string | null>(null);
@@ -156,41 +160,49 @@ function BudgetPage() {
     toast.success("Spesa ricorrente creata");
   };
 
+  /*
+   * DISPOSIZIONE
+   * Telefono: una colonna. Computer: in alto i due riquadri di riepilogo
+   * affiancati; sotto, a sinistra le categorie (con "Aggiungi categoria") e a
+   * destra le spese ricorrenti. L'ordine nel codice resta quello del telefono.
+   */
   return (
-    <div className="space-y-4">
-      <h1 className="text-2xl font-semibold tracking-tight">Budget</h1>
+    <div className="space-y-4 desk:grid desk:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] desk:items-start desk:gap-5 desk:space-y-0">
+      <h1 className="text-2xl font-semibold tracking-tight desk:col-span-2">Budget</h1>
 
-      <section className="card-hero p-5">
-        <p className="text-xs text-muted-foreground">Budget totale mensile</p>
-        <p className="mt-1 text-3xl font-semibold tracking-tight">{eur(totale)}</p>
-        <p className="mt-1 text-xs text-muted-foreground">
-          somma di {state.categorie.length} categorie
-        </p>
-      </section>
-
-      {totale > 0 && (
-        <section className="card-surface p-5">
-          <h2 className="text-sm font-semibold">Budget pianificato vs speso</h2>
-          <p className="mt-1 text-[11px] capitalize text-muted-foreground">{monthLabel(mese)}</p>
-          <div className="mt-3 flex items-center justify-between text-xs">
-            <span className="text-muted-foreground">Speso questo mese</span>
-            <span className="font-semibold">
-              {eur(spesoTotale)} / {eur(totale)}
-            </span>
-          </div>
-          <div className="mt-2">
-            <ProgressBar value={spesoTotale} max={totale} forecast={previstoTotale} height={8} />
-          </div>
-          {previstoTotale > 0 && (
-            <p className="mt-2 text-[11px] text-muted-foreground">
-              + {eur(previstoTotale)} previsti entro fine mese
-              {spesoTotale <= totale &&
-                spesoTotale + previstoTotale > totale &&
-                ` · sforerebbero di ${eur(spesoTotale + previstoTotale - totale)}`}
-            </p>
-          )}
+      <div className="space-y-4 desk:col-span-2 desk:grid desk:grid-cols-2 desk:items-stretch desk:gap-5 desk:space-y-0">
+        <section className="card-hero p-5">
+          <p className="text-xs text-muted-foreground">Budget totale mensile</p>
+          <p className="mt-1 text-3xl font-semibold tracking-tight">{eur(totale)}</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            somma di {state.categorie.length} categorie
+          </p>
         </section>
-      )}
+
+        {totale > 0 && (
+          <section className="card-surface p-5">
+            <h2 className="text-sm font-semibold">Budget pianificato vs speso</h2>
+            <p className="mt-1 text-[11px] capitalize text-muted-foreground">{monthLabel(mese)}</p>
+            <div className="mt-3 flex items-center justify-between text-xs">
+              <span className="text-muted-foreground">Speso questo mese</span>
+              <span className="font-semibold">
+                {eur(spesoTotale)} / {eur(totale)}
+              </span>
+            </div>
+            <div className="mt-2">
+              <ProgressBar value={spesoTotale} max={totale} forecast={previstoTotale} height={8} />
+            </div>
+            {previstoTotale > 0 && (
+              <p className="mt-2 text-[11px] text-muted-foreground">
+                + {eur(previstoTotale)} previsti entro fine mese
+                {spesoTotale <= totale &&
+                  spesoTotale + previstoTotale > totale &&
+                  ` · sforerebbero di ${eur(spesoTotale + previstoTotale - totale)}`}
+              </p>
+            )}
+          </section>
+        )}
+      </div>
 
       {editingNomeCat && (
         <button
@@ -201,157 +213,161 @@ function BudgetPage() {
         />
       )}
 
-      <div className="space-y-2">
-        {state.categorie.map((c) => {
-          const Icon = iconFor(c.icona);
-          const speso = spesiMese.get(c.id) ?? 0;
-          return (
-            <SwipeToDelete
-              key={c.id}
-              id={c.id}
-              openId={openSwipeCatId}
-              onOpenChange={setOpenSwipeCatId}
-              label={`Elimina ${c.nome}`}
-              onDelete={() => {
-                if (!deleteCategory(c.id))
-                  toast.error("Categoria in uso: non può essere eliminata");
-                else toast.success("Categoria eliminata");
-              }}
-              className="card-surface transition-colors"
-            >
-              <div id={`cat-row-${c.id}`} className="px-4 py-3">
-                <div className="flex items-center gap-3">
-                  <span
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
-                    style={{ backgroundColor: `${c.colore}22`, color: c.colore }}
-                  >
-                    <Icon size={16} />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm">{c.nome}</p>
-                    <p className="text-[11px] text-muted-foreground">speso {eur(speso)}</p>
-                  </div>
-                  <span className="shrink-0 rounded-xl bg-surface px-2.5 py-1.5 text-base font-semibold">
-                    {eur(c.budget)}
-                  </span>
-                  <button
-                    onClick={() => setCatEdit(c.id)}
-                    className="shrink-0 text-muted-foreground"
-                    aria-label={`Modifica ${c.nome}`}
-                  >
-                    <Pencil size={16} />
-                  </button>
-                </div>
-                <div className="mt-2">
-                  <ProgressBar
-                    value={speso}
-                    max={c.budget}
-                    forecast={previstiPerCat.get(c.id) ?? 0}
-                    forecastColor={c.colore}
-                    height={6}
-                  />
-                </div>
-              </div>
-            </SwipeToDelete>
-          );
-        })}
-      </div>
-
-      <section className={`card-surface overflow-hidden ${editingNomeCat ? "relative z-40" : ""}`}>
-        <button
-          type="button"
-          onClick={() => setFormCat((v) => !v)}
-          className="flex w-full items-center justify-between px-4 py-3.5 text-sm font-medium"
-          aria-expanded={formCat}
-        >
-          <span className="flex items-center gap-2">
-            <Plus size={15} /> Aggiungi Categoria
-          </span>
-          <ChevronDown
-            size={16}
-            className={`text-muted-foreground transition-transform ${formCat ? "rotate-180" : ""}`}
-          />
-        </button>
-
-        <div
-          className={`grid transition-[grid-template-rows] duration-300 ease-out ${
-            formCat ? "grid-rows-[1fr]" : "grid-rows-[0fr]"
-          }`}
-        >
-          <div className="overflow-hidden" aria-hidden={!formCat}>
-            <div className="border-t border-border p-4 pt-3.5">
-              <input
-                ref={nomeCatRef}
-                value={nuovaCat}
-                onChange={(e) => setNuovaCat(e.target.value)}
-                onFocus={() => setEditingNomeCat(true)}
-                onBlur={() => setEditingNomeCat(false)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") e.currentTarget.blur();
+      <div className="space-y-4">
+        <div className="space-y-2">
+          {state.categorie.map((c) => {
+            const Icon = iconFor(c.icona);
+            const speso = spesiMese.get(c.id) ?? 0;
+            return (
+              <SwipeToDelete
+                key={c.id}
+                id={c.id}
+                openId={openSwipeCatId}
+                onOpenChange={setOpenSwipeCatId}
+                label={`Elimina ${c.nome}`}
+                onDelete={() => {
+                  if (!deleteCategory(c.id))
+                    toast.error("Categoria in uso: non può essere eliminata");
+                  else toast.success("Categoria eliminata");
                 }}
-                placeholder="Es. Abbonamenti"
-                className="w-full rounded-xl border border-border bg-surface px-3 py-2.5 text-sm outline-none placeholder:text-muted-foreground"
-              />
-
-              <p className="mb-2 mt-3 text-xs text-muted-foreground">Icona</p>
-              <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
-                {ICON_KEYS.map((k) => {
-                  const Icon = iconFor(k);
-                  return (
-                    <button
-                      key={k}
-                      type="button"
-                      onClick={() => setNuovaIcona(k)}
-                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border ${
-                        nuovaIcona === k
-                          ? "border-primary text-primary"
-                          : "border-border text-muted-foreground"
-                      }`}
-                    >
-                      <Icon size={17} />
-                    </button>
-                  );
-                })}
-              </div>
-
-              <p className="mb-2 mt-3 text-xs text-muted-foreground">Colore</p>
-              <div className="grid grid-cols-6 gap-2.5 sm:grid-cols-8">
-                {CATEGORY_COLORS.map((col) => {
-                  const attivo =
-                    nuovaColore === col ||
-                    (!nuovaColore &&
-                      col === (PALETTE[state.categorie.length % PALETTE.length] ?? "#8CE562"));
-                  return (
-                    <button
-                      key={col}
-                      type="button"
-                      onClick={() => setNuovaColore(col)}
-                      className="flex h-10 w-10 items-center justify-center rounded-full transition-transform"
-                      style={{
-                        backgroundColor: col,
-                        boxShadow: attivo
-                          ? `0 0 0 2px var(--surface), 0 0 0 4px ${col}`
-                          : undefined,
-                        transform: attivo ? "scale(1.08)" : undefined,
-                      }}
-                      aria-label={`Colore ${col}`}
-                    >
-                      {attivo && <Check size={16} color="#fff" strokeWidth={3} />}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <button
-                onClick={creaCategoria}
-                className="lime-fill mt-4 flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold"
+                className="card-surface transition-colors"
               >
-                <Plus size={15} /> Aggiungi categoria
-              </button>
+                <div id={`cat-row-${c.id}`} className="px-4 py-3">
+                  <div className="flex items-center gap-3">
+                    <span
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
+                      style={{ backgroundColor: `${c.colore}22`, color: c.colore }}
+                    >
+                      <Icon size={16} />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm">{c.nome}</p>
+                      <p className="text-[11px] text-muted-foreground">speso {eur(speso)}</p>
+                    </div>
+                    <span className="shrink-0 rounded-xl bg-surface px-2.5 py-1.5 text-base font-semibold">
+                      {eur(c.budget)}
+                    </span>
+                    <button
+                      onClick={() => setCatEdit(c.id)}
+                      className="shrink-0 text-muted-foreground"
+                      aria-label={`Modifica ${c.nome}`}
+                    >
+                      <Pencil size={16} />
+                    </button>
+                  </div>
+                  <div className="mt-2">
+                    <ProgressBar
+                      value={speso}
+                      max={c.budget}
+                      forecast={previstiPerCat.get(c.id) ?? 0}
+                      forecastColor={c.colore}
+                      height={6}
+                    />
+                  </div>
+                </div>
+              </SwipeToDelete>
+            );
+          })}
+        </div>
+
+        <section
+          className={`card-surface overflow-hidden ${editingNomeCat ? "relative z-40" : ""}`}
+        >
+          <button
+            type="button"
+            onClick={() => setFormCat((v) => !v)}
+            className="flex w-full items-center justify-between px-4 py-3.5 text-sm font-medium"
+            aria-expanded={formCat}
+          >
+            <span className="flex items-center gap-2">
+              <Plus size={15} /> Aggiungi Categoria
+            </span>
+            <ChevronDown
+              size={16}
+              className={`text-muted-foreground transition-transform ${formCat ? "rotate-180" : ""}`}
+            />
+          </button>
+
+          <div
+            className={`grid transition-[grid-template-rows] duration-300 ease-out ${
+              formCat ? "grid-rows-[1fr]" : "grid-rows-[0fr]"
+            }`}
+          >
+            <div className="overflow-hidden" aria-hidden={!formCat}>
+              <div className="border-t border-border p-4 pt-3.5">
+                <input
+                  ref={nomeCatRef}
+                  value={nuovaCat}
+                  onChange={(e) => setNuovaCat(e.target.value)}
+                  onFocus={() => setEditingNomeCat(true)}
+                  onBlur={() => setEditingNomeCat(false)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") e.currentTarget.blur();
+                  }}
+                  placeholder="Es. Abbonamenti"
+                  className="w-full rounded-xl border border-border bg-surface px-3 py-2.5 text-sm outline-none placeholder:text-muted-foreground"
+                />
+
+                <p className="mb-2 mt-3 text-xs text-muted-foreground">Icona</p>
+                <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1 desk:flex-wrap desk:overflow-visible">
+                  {ICON_KEYS.map((k) => {
+                    const Icon = iconFor(k);
+                    return (
+                      <button
+                        key={k}
+                        type="button"
+                        onClick={() => setNuovaIcona(k)}
+                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border ${
+                          nuovaIcona === k
+                            ? "border-primary text-primary"
+                            : "border-border text-muted-foreground"
+                        }`}
+                      >
+                        <Icon size={17} />
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <p className="mb-2 mt-3 text-xs text-muted-foreground">Colore</p>
+                <div className="grid grid-cols-6 gap-2.5 sm:grid-cols-8">
+                  {CATEGORY_COLORS.map((col) => {
+                    const attivo =
+                      nuovaColore === col ||
+                      (!nuovaColore &&
+                        col === (PALETTE[state.categorie.length % PALETTE.length] ?? "#8CE562"));
+                    return (
+                      <button
+                        key={col}
+                        type="button"
+                        onClick={() => setNuovaColore(col)}
+                        className="flex h-10 w-10 items-center justify-center rounded-full transition-transform"
+                        style={{
+                          backgroundColor: col,
+                          boxShadow: attivo
+                            ? `0 0 0 2px var(--surface), 0 0 0 4px ${col}`
+                            : undefined,
+                          transform: attivo ? "scale(1.08)" : undefined,
+                        }}
+                        aria-label={`Colore ${col}`}
+                      >
+                        {attivo && <Check size={16} color="#fff" strokeWidth={3} />}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <button
+                  onClick={creaCategoria}
+                  className="lime-fill mt-4 flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold"
+                >
+                  <Plus size={15} /> Aggiungi categoria
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
+      </div>
 
       <EditCategoryModal
         open={catEdit !== null}

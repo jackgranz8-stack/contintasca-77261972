@@ -213,11 +213,11 @@ export function AppShell({ children }: { children: ReactNode }) {
           {/*
            * app-content + data-larghezza: su computer margini e larghezza
            * massima li decide styles.css. Home e Storico sono dashboard e
-           * usano tutta la larghezza; Budget e Profilo sono moduli e restano
-           * in una colonna più raccolta, più comoda da leggere.
+           * usano tutta la larghezza; Budget e Profilo sono due colonne di
+           * schede e restano un po' più raccolti.
            */}
           <div
-            data-larghezza={paginaLarga ? "larga" : "stretta"}
+            data-larghezza={paginaLarga ? "larga" : "media"}
             className="app-content safe-x pb-nav mx-auto w-full max-w-[430px] pt-[calc(env(safe-area-inset-top,0px)+var(--aria-alta))]"
           >
             {children}
