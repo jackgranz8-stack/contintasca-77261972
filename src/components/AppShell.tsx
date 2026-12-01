@@ -6,6 +6,7 @@ import { applyTheme, getStoredTheme } from "@/lib/theme";
 import { segnalaPresenza } from "@/lib/presenza";
 import { Onboarding } from "./Onboarding";
 import { BottomNav } from "./BottomNav";
+import { SideNav } from "./SideNav";
 import { AddExpenseModal } from "./AddExpenseModal";
 import { FaceIdGate } from "./FaceIdGate";
 
@@ -38,6 +39,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const navigate = useNavigate();
   const isAuthRoute = pathname.startsWith("/auth") || pathname.startsWith("/reset-password");
+  const paginaLarga = pathname === "/" || pathname.startsWith("/storico");
 
   const [bannerVisible, setBannerVisible] = useState(offlinePending);
   const [bannerIn, setBannerIn] = useState(false);
@@ -88,6 +90,45 @@ export function AppShell({ children }: { children: ReactNode }) {
     document.addEventListener("visibilitychange", alRitorno);
     return () => document.removeEventListener("visibilitychange", alRitorno);
   }, [account]);
+
+  /*
+   * SCORCIATOIE DA TASTIERA (pensate per il computer, innocue sul telefono)
+   *
+   * - N (o +): nuova spesa;
+   * - 1, 2, 3, 4: Home, Storico, Budget, Profilo.
+   *
+   * Non scattano mentre si scrive in un campo, con Ctrl/Cmd/Alt premuti
+   * (così Cmd+N del browser resta suo) o quando è già aperta una finestra
+   * (tendina o conferma, marcate con data-overlay).
+   */
+  const appPronta = loaded && !!account && state.profilo.onboardingCompletato && !isAuthRoute;
+  useEffect(() => {
+    if (!appPronta) return;
+    const sezioni: Record<string, string> = {
+      "1": "/",
+      "2": "/storico",
+      "3": "/budget",
+      "4": "/profilo",
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
+      if (document.querySelector("[data-overlay]")) return;
+      if (e.key === "n" || e.key === "N" || e.key === "+") {
+        e.preventDefault();
+        setAddOpen(true);
+        return;
+      }
+      const dest = sezioni[e.key];
+      if (dest) {
+        e.preventDefault();
+        void navigate({ to: dest });
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [appPronta, navigate]);
 
   // Senza account si accede prima di tutto: nessun onboarding, nessun dato.
   useEffect(() => {
@@ -157,6 +198,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const app = (
     <UiContext.Provider value={{ openAdd: apriAggiungi }}>
       <div className="app-frame">
+        {/* Menu laterale: visibile solo su computer (vedi .app-sidebar). */}
+        <SideNav onAdd={apriAggiungi} />
         <div className="app-scroll">
           {/* safe-x: margini laterali che diventano più larghi in orizzontale
               sugli iPhone con la tacca, così il contenuto non ci finisce sotto.
@@ -167,7 +210,16 @@ export function AppShell({ children }: { children: ReactNode }) {
            * finiva dentro la sfumatura che iOS disegna sotto quella barra,
            * più alta da iOS 26, e la parte alta delle scritte sbiadiva.
            */}
-          <div className="safe-x pb-nav mx-auto w-full max-w-[430px] pt-[calc(env(safe-area-inset-top,0px)+var(--aria-alta))]">
+          {/*
+           * app-content + data-larghezza: su computer margini e larghezza
+           * massima li decide styles.css. Home e Storico sono dashboard e
+           * usano tutta la larghezza; Budget e Profilo sono moduli e restano
+           * in una colonna più raccolta, più comoda da leggere.
+           */}
+          <div
+            data-larghezza={paginaLarga ? "larga" : "stretta"}
+            className="app-content safe-x pb-nav mx-auto w-full max-w-[430px] pt-[calc(env(safe-area-inset-top,0px)+var(--aria-alta))]"
+          >
             {children}
           </div>
         </div>

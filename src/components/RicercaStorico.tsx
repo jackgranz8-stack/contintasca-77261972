@@ -132,6 +132,7 @@ export function RicercaStorico({
       role="dialog"
       aria-modal="true"
       aria-label="Cerca nello storico"
+      data-overlay
       className="fixed inset-x-0 top-0 z-50 flex h-[100dvh] justify-center bg-background animate-in fade-in-0 duration-150 motion-reduce:animate-none"
     >
       <div className="safe-x flex h-full w-full max-w-[430px] flex-col pt-[calc(env(safe-area-inset-top,0px)+var(--aria-alta)-4px)]">

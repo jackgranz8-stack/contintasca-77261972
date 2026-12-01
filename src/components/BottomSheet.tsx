@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useScrollLock } from "@/hooks/use-scroll-lock";
+import { useIsDesktop } from "@/hooks/use-desktop";
 
 const CLOSE_DRAG_THRESHOLD = 120;
 
@@ -42,6 +43,24 @@ export function BottomSheet({
   const [dragY, setDragY] = useState(0);
   const draggingRef = useRef(false);
   const startYRef = useRef(0);
+  /*
+   * Su computer il foglio non sale dal basso: diventa una finestra centrata
+   * (come i dialoghi delle app desktop), senza maniglia da trascinare e con
+   * Esc per chiudere. Il contenuto è lo stesso del telefono.
+   */
+  const desk = useIsDesktop();
+
+  useEffect(() => {
+    if (!visible || !open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [visible, open, onClose]);
 
   useEffect(() => {
     if (open) {
@@ -134,17 +153,28 @@ export function BottomSheet({
 
   if (!visible) return null;
 
-  const transform = animateIn ? `translateY(${dragY}px)` : "translateY(100%)";
-  const transition = draggingRef.current
-    ? "none"
-    : transitionKind === "spring"
-      ? "transform 420ms cubic-bezier(0.34,1.56,0.64,1)"
-      : "transform 320ms cubic-bezier(0.32,0.72,0,1)";
+  const transform = desk
+    ? animateIn
+      ? "translateY(0) scale(1)"
+      : "translateY(12px) scale(0.97)"
+    : animateIn
+      ? `translateY(${dragY}px)`
+      : "translateY(100%)";
+  const transition = desk
+    ? "transform 260ms cubic-bezier(0.32,0.72,0,1), opacity 200ms ease-out"
+    : draggingRef.current
+      ? "none"
+      : transitionKind === "spring"
+        ? "transform 420ms cubic-bezier(0.34,1.56,0.64,1)"
+        : "transform 320ms cubic-bezier(0.32,0.72,0,1)";
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center overscroll-none transition-[padding] duration-250 ease-out motion-reduce:transition-none"
-      style={{ paddingBottom: tastiera.coperto }}
+      data-overlay
+      className={`fixed inset-0 z-50 flex justify-center overscroll-none transition-[padding] duration-250 ease-out motion-reduce:transition-none ${
+        desk ? "items-center p-8" : "items-end"
+      }`}
+      style={desk ? undefined : { paddingBottom: tastiera.coperto }}
     >
       <button
         aria-label="Chiudi"
@@ -163,14 +193,19 @@ export function BottomSheet({
          */
         data-scroll-lock-allow={fullScreen ? undefined : true}
         className={
-          fullScreen
-            ? "relative z-10 flex h-[100dvh] w-full max-w-[430px] flex-col overflow-hidden rounded-t-3xl border border-border bg-popover pb-[max(env(safe-area-inset-bottom),14px)]"
-            : "no-scrollbar relative z-10 max-h-[92svh] w-full max-w-[430px] overflow-y-auto overscroll-contain rounded-t-3xl border border-border bg-popover pb-[max(env(safe-area-inset-bottom),14px)]"
+          desk
+            ? fullScreen
+              ? "relative z-10 flex max-h-[min(88vh,860px)] w-full max-w-[520px] flex-col overflow-hidden rounded-3xl border border-border bg-popover pb-4 shadow-2xl"
+              : "no-scrollbar relative z-10 max-h-[88vh] w-full max-w-[480px] overflow-y-auto overscroll-contain rounded-3xl border border-border bg-popover pb-4 shadow-2xl"
+            : fullScreen
+              ? "relative z-10 flex h-[100dvh] w-full max-w-[430px] flex-col overflow-hidden rounded-t-3xl border border-border bg-popover pb-[max(env(safe-area-inset-bottom),14px)]"
+              : "no-scrollbar relative z-10 max-h-[92svh] w-full max-w-[430px] overflow-y-auto overscroll-contain rounded-t-3xl border border-border bg-popover pb-[max(env(safe-area-inset-bottom),14px)]"
         }
         style={{
           transform,
           transition,
-          ...(tastiera.coperto
+          ...(desk ? { opacity: animateIn ? 1 : 0 } : null),
+          ...(!desk && tastiera.coperto
             ? {
                 // Mai più alta dell'area visibile sopra la tastiera, meno la
                 // barra di stato: se il contenuto non ci sta, scorre dentro.
@@ -182,18 +217,22 @@ export function BottomSheet({
             : null),
         }}
       >
-        <div
-          data-scroll-lock-gesture
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-          onPointerCancel={onPointerUp}
-          className={`flex shrink-0 touch-none justify-center py-2.5 ${
-            fullScreen ? "pt-[calc(env(safe-area-inset-top,0px)+var(--aria-alta)-2px)]" : ""
-          }`}
-        >
-          <span aria-hidden className="h-1.5 w-10 rounded-full bg-border" />
-        </div>
+        {desk ? (
+          <div className="h-5 shrink-0" aria-hidden />
+        ) : (
+          <div
+            data-scroll-lock-gesture
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            onPointerCancel={onPointerUp}
+            className={`flex shrink-0 touch-none justify-center py-2.5 ${
+              fullScreen ? "pt-[calc(env(safe-area-inset-top,0px)+var(--aria-alta)-2px)]" : ""
+            }`}
+          >
+            <span aria-hidden className="h-1.5 w-10 rounded-full bg-border" />
+          </div>
+        )}
         <div className={fullScreen ? "flex min-h-0 flex-1 flex-col px-4 pt-0.5" : "px-4 pt-0.5"}>
           {children}
         </div>
