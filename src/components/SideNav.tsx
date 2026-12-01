@@ -1,0 +1,85 @@
+import { Link, useRouterState } from "@tanstack/react-router";
+import { Home, List, PieChart, Plus, User } from "lucide-react";
+
+/**
+ * Le stesse quattro sezioni della barra in basso del telefono, con il numero
+ * da premere sulla tastiera per raggiungerle (vedi le scorciatoie in AppShell).
+ */
+const voci = [
+  { to: "/", label: "Home", icon: Home, tasto: "1" },
+  { to: "/storico", label: "Storico", icon: List, tasto: "2" },
+  { to: "/budget", label: "Budget", icon: PieChart, tasto: "3" },
+  { to: "/profilo", label: "Profilo", icon: User, tasto: "4" },
+] as const;
+
+/**
+ * Menu laterale della versione da computer.
+ *
+ * Su telefono non si vede (lo nasconde styles.css, classe .app-sidebar): lì
+ * resta la barra "a nuvola" in basso. Su computer invece la barra in basso
+ * sparisce e le sezioni stanno qui, sempre visibili, con il pulsante "Nuova
+ * spesa" in evidenza in cima: è l'azione più frequente, come il "+" al centro
+ * della barra del telefono.
+ */
+export function SideNav({ onAdd }: { onAdd: () => void }) {
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+
+  return (
+    <aside className="app-sidebar" aria-label="Navigazione principale">
+      <div className="flex items-center gap-2.5 px-2 pt-1 pb-7">
+        <img src="/icons/icon-192.png" alt="" className="h-9 w-9 rounded-[10px]" />
+        <span className="text-[15px] font-semibold tracking-tight">Conti in Tasca</span>
+      </div>
+
+      <button
+        type="button"
+        onClick={onAdd}
+        className="lime-fill float-shadow mb-6 flex w-full items-center gap-2 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition-transform active:scale-[0.98]"
+      >
+        <Plus size={18} strokeWidth={2.6} />
+        Nuova spesa
+        <kbd className="ml-auto rounded-md bg-black/10 px-1.5 py-0.5 font-sans text-[11px] font-semibold">
+          N
+        </kbd>
+      </button>
+
+      <nav>
+        <ul className="space-y-1">
+          {voci.map((v) => {
+            const attiva = v.to === "/" ? pathname === "/" : pathname.startsWith(v.to);
+            const Icon = v.icon;
+            return (
+              <li key={v.to}>
+                <Link
+                  to={v.to}
+                  aria-current={attiva ? "page" : undefined}
+                  className={`group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors ${
+                    attiva
+                      ? "bg-[var(--nav-pill)] font-medium text-foreground"
+                      : "text-muted-foreground hover:bg-surface hover:text-foreground"
+                  }`}
+                >
+                  <Icon
+                    size={19}
+                    fill={attiva ? "currentColor" : "none"}
+                    strokeWidth={attiva ? 1.6 : 1.8}
+                  />
+                  {v.label}
+                  <kbd className="ml-auto font-sans text-[11px] text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100">
+                    {v.tasto}
+                  </kbd>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+
+      <p className="mt-auto px-2 text-[11px] leading-relaxed text-muted-foreground">
+        Scorciatoie: <span className="font-medium text-foreground">N</span> nuova spesa ·{" "}
+        <span className="font-medium text-foreground">1–4</span> sezioni ·{" "}
+        <span className="font-medium text-foreground">Esc</span> chiudi
+      </p>
+    </aside>
+  );
+}

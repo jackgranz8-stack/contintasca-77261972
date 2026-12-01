@@ -32,10 +32,32 @@ export function ConfirmPopup({
 
   useScrollLock(visible);
 
+  // Da tastiera (computer): Esc annulla, Invio conferma.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        onClose();
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        onConfirm();
+      }
+    };
+    // In fase di cattura: la conferma sta sopra a un'eventuale tendina, ed è
+    // lei a dover ricevere l'Esc per prima.
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [open, onClose, onConfirm]);
+
   if (!visible) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center overscroll-none px-6">
+    <div
+      data-overlay
+      className="fixed inset-0 z-50 flex items-center justify-center overscroll-none px-6"
+    >
       <button
         aria-label="Annulla"
         onClick={onClose}

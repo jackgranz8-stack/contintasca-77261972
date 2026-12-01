@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { Lightbulb, Repeat, TrendingUp, Wallet, X } from "lucide-react";
+import { ArrowRight, Lightbulb, Receipt, Repeat, TrendingUp, Wallet, X } from "lucide-react";
 import { sum, totalsByCategory, txInMonth, useApp } from "@/lib/store";
 import {
   previsteByCategoria,
@@ -29,6 +29,7 @@ import { TrendBars } from "@/components/TrendBars";
 import { Donut } from "@/components/Donut";
 import { SwipeToDelete } from "@/components/SwipeToDelete";
 import { RiepilogoMese } from "@/components/RiepilogoMese";
+import { useIsDesktop } from "@/hooks/use-desktop";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -63,6 +64,8 @@ function HomePage() {
 
   const mesi = useMemo(() => lastMonths(6), []);
   const oggi = todayISO();
+  // Su computer la Home diventa una dashboard a due colonne (vedi il return).
+  const desk = useIsDesktop();
 
   // Lo speso conta SOLO le transazioni già realizzate (data <= oggi): quelle
   // con data futura sono "previste" e vivono a parte, per non falsare la
@@ -149,20 +152,37 @@ function HomePage() {
 
   const nome = state.profilo.nome.trim();
 
+  // Solo su computer: gli ultimi movimenti registrati, nella colonna di destra.
+  const ultimi = desk
+    ? txRealizzate(state.transazioni, oggi)
+        .slice()
+        .sort((a, b) => (a.data < b.data ? 1 : a.data > b.data ? -1 : 0))
+        .slice(0, 6)
+    : [];
+
+  /*
+   * DISPOSIZIONE
+   * Telefono: una colonna, nell'ordine riepilogo → consigli → andamento →
+   * ripartizione.
+   * Computer: griglia a due colonne. A sinistra riepilogo e andamento, a
+   * destra consigli e ultimi movimenti; sotto, a tutta larghezza, la
+   * ripartizione con grafico e categorie affiancati. L'ordine nel codice resta
+   * quello del telefono: sono le classi "desk:" a spostare i blocchi.
+   */
   return (
-    <div className="space-y-4">
-      <header className="mb-1">
+    <div className="space-y-4 desk:grid desk:grid-cols-[minmax(0,1.65fr)_minmax(320px,1fr)] desk:items-start desk:gap-5 desk:space-y-0">
+      <header className="mb-1 desk:col-span-2 desk:mb-0">
         <p className="text-xs text-muted-foreground">{nome ? `Ciao ${nome}` : "Bentornato"}</p>
         <h1 className="text-2xl font-semibold tracking-tight">Conti in Tasca</h1>
       </header>
 
       {/* 1. Riepilogo */}
-      <section className="card-hero p-5">
+      <section className="card-hero p-5 desk:col-start-1 desk:row-start-2 desk:p-6">
         <p className="text-xs text-muted-foreground">
           Speso in {monthLabel(mese)}
           {catSel !== "all" && ` · ${state.categorie.find((c) => c.id === catSel)?.nome}`}
         </p>
-        <p className="mt-1 text-4xl font-semibold tracking-tight">{eur(speso)}</p>
+        <p className="mt-1 text-4xl font-semibold tracking-tight desk:text-5xl">{eur(speso)}</p>
         <div className="mt-4">
           <ProgressBar
             value={speso}
@@ -193,78 +213,130 @@ function HomePage() {
         )}
       </section>
 
-      {/* 2. Consigli intelligenti */}
-      {tips.length > 0 && (
-        <section className="space-y-3">
-          <div className="flex items-center gap-2">
-            <Lightbulb size={16} className="text-primary" />
-            <h2 className="text-sm font-semibold">Consigli intelligenti</h2>
-          </div>
-          {tips.map((t) => (
-            <SwipeToDelete
-              key={t.id}
-              id={t.id}
-              openId={openSwipeTipId}
-              onOpenChange={setOpenSwipeTipId}
-              className="card-surface"
-              label={`Ignora consiglio: ${t.titolo}`}
-              icon={X}
-              revealClassName="bg-surface-2 text-muted-foreground"
-              onDelete={() => dismissTip(t.id)}
-            >
-              <article className="p-4">
-                <div className="flex items-start gap-2">
-                  <span
-                    className="mt-1.5 h-2 w-2 shrink-0 rounded-full"
-                    style={{
-                      backgroundColor:
-                        t.tono === "danger"
-                          ? "var(--danger)"
-                          : t.tono === "warn"
-                            ? "var(--warn)"
-                            : t.tono === "neutral"
-                              ? "var(--muted-foreground)"
-                              : "var(--accent-lime)",
-                    }}
-                  />
-                  <div className="min-w-0">
-                    <h3 className="text-sm font-semibold">{t.titolo}</h3>
-                    <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{t.testo}</p>
-                  </div>
-                </div>
-                <div className="mt-3 flex gap-2">
-                  {t.action.kind === "ack" ? (
-                    <button
-                      onClick={() => dismissTip(t.id)}
-                      className="w-full rounded-xl bg-surface-2 py-2 text-xs font-semibold"
-                    >
-                      Ho capito
-                    </button>
-                  ) : (
-                    <>
-                      <button
-                        onClick={() => applica(t.action)}
-                        className="lime-fill flex-1 rounded-xl py-2 text-xs font-semibold"
-                      >
-                        {t.azione}
-                      </button>
-                      <button
-                        onClick={() => dismissTip(t.id)}
-                        className="rounded-xl bg-surface-2 px-4 py-2 text-xs text-muted-foreground"
-                      >
-                        Ignora
-                      </button>
-                    </>
-                  )}
-                </div>
-              </article>
-            </SwipeToDelete>
-          ))}
-        </section>
+      {/* 2. Consigli intelligenti (+ su computer: ultimi movimenti) */}
+      {(tips.length > 0 || desk) && (
+        <div className="space-y-4 desk:col-start-2 desk:row-span-2 desk:row-start-2">
+          {tips.length > 0 && (
+            <section className="space-y-3">
+              <div className="flex items-center gap-2">
+                <Lightbulb size={16} className="text-primary" />
+                <h2 className="text-sm font-semibold">Consigli intelligenti</h2>
+              </div>
+              {tips.map((t) => (
+                <SwipeToDelete
+                  key={t.id}
+                  id={t.id}
+                  openId={openSwipeTipId}
+                  onOpenChange={setOpenSwipeTipId}
+                  className="card-surface"
+                  label={`Ignora consiglio: ${t.titolo}`}
+                  icon={X}
+                  revealClassName="bg-surface-2 text-muted-foreground"
+                  onDelete={() => dismissTip(t.id)}
+                >
+                  <article className="p-4">
+                    <div className="flex items-start gap-2">
+                      <span
+                        className="mt-1.5 h-2 w-2 shrink-0 rounded-full"
+                        style={{
+                          backgroundColor:
+                            t.tono === "danger"
+                              ? "var(--danger)"
+                              : t.tono === "warn"
+                                ? "var(--warn)"
+                                : t.tono === "neutral"
+                                  ? "var(--muted-foreground)"
+                                  : "var(--accent-lime)",
+                        }}
+                      />
+                      <div className="min-w-0">
+                        <h3 className="text-sm font-semibold">{t.titolo}</h3>
+                        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                          {t.testo}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="mt-3 flex gap-2">
+                      {t.action.kind === "ack" ? (
+                        <button
+                          onClick={() => dismissTip(t.id)}
+                          className="w-full rounded-xl bg-surface-2 py-2 text-xs font-semibold"
+                        >
+                          Ho capito
+                        </button>
+                      ) : (
+                        <>
+                          <button
+                            onClick={() => applica(t.action)}
+                            className="lime-fill flex-1 rounded-xl py-2 text-xs font-semibold"
+                          >
+                            {t.azione}
+                          </button>
+                          <button
+                            onClick={() => dismissTip(t.id)}
+                            className="rounded-xl bg-surface-2 px-4 py-2 text-xs text-muted-foreground"
+                          >
+                            Ignora
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </article>
+                </SwipeToDelete>
+              ))}
+            </section>
+          )}
+          {desk && (
+            <section className="card-surface p-5">
+              <div className="mb-3 flex items-center gap-2">
+                <Receipt size={16} className="text-primary" />
+                <h2 className="text-sm font-semibold">Ultimi movimenti</h2>
+                <Link
+                  to="/storico"
+                  className="ml-auto flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
+                >
+                  Storico <ArrowRight size={12} />
+                </Link>
+              </div>
+              {ultimi.length === 0 ? (
+                <p className="py-4 text-center text-xs text-muted-foreground">
+                  Nessuna spesa registrata.
+                </p>
+              ) : (
+                <ul className="divide-y divide-border">
+                  {ultimi.map((t) => {
+                    const c = state.categorie.find((x) => x.id === t.categoria);
+                    const Icon = iconFor(c?.icona ?? "wallet");
+                    return (
+                      <li key={t.id} className="flex items-center gap-3 py-2.5">
+                        <span
+                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
+                          style={{
+                            backgroundColor: `${c?.colore ?? "#9AA6A0"}22`,
+                            color: c?.colore ?? "#9AA6A0",
+                          }}
+                        >
+                          <Icon size={14} />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm">{t.nota || (c?.nome ?? "Spesa")}</p>
+                          <p className="text-[11px] text-muted-foreground">
+                            {formatDay(t.data)} · {c?.nome ?? "Categoria eliminata"}
+                          </p>
+                        </div>
+                        <span className="text-sm font-semibold">{eur(t.importo)}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+          )}
+        </div>
       )}
 
       {/* 3. Andamento nel tempo */}
-      <section className="card-surface p-5">
+      <section className="card-surface p-5 desk:col-start-1 desk:row-start-3">
         <div className="mb-4 flex items-center gap-2">
           <TrendingUp size={16} className="text-primary" />
           <h2 className="text-sm font-semibold">Andamento nel tempo</h2>
@@ -293,9 +365,9 @@ function HomePage() {
       </section>
 
       {/* 4. Ripartizione per categoria */}
-      <section className="card-surface p-5">
+      <section className="card-surface p-5 desk:col-span-2 desk:row-start-4 desk:p-6">
         <h2 className="mb-3 text-sm font-semibold">Ripartizione per categoria</h2>
-        <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+        <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pb-1 desk:flex-wrap desk:overflow-visible">
           <button
             onClick={() => setCatSel("all")}
             className={`shrink-0 rounded-full border px-3.5 py-2 text-xs ${
@@ -327,7 +399,7 @@ function HomePage() {
           })}
         </div>
         {slices.length > 0 ? (
-          <>
+          <div className="desk:mt-4 desk:grid desk:grid-cols-[240px_minmax(0,1fr)] desk:items-start desk:gap-10">
             <Donut
               slices={slices}
               // Con una categoria filtrata al centro va il totale DI QUELLA
@@ -344,7 +416,7 @@ function HomePage() {
               onSelect={(id) => setCatSel((v) => (v === id ? "all" : id))}
             />
             {catSel === "all" ? (
-              <ul className="mt-2 space-y-4 border-t border-border pt-4">
+              <ul className="mt-2 space-y-4 border-t border-border pt-4 desk:mt-0 desk:grid desk:grid-cols-2 desk:gap-x-8 desk:gap-y-4 desk:space-y-0 desk:border-t-0 desk:pt-0">
                 {state.categorie.map((c) => {
                   const val = totali.get(c.id) ?? 0;
                   const Icon = iconFor(c.icona);
@@ -393,7 +465,7 @@ function HomePage() {
                   .sort((a, b) => (a.data < b.data ? 1 : -1));
                 const prevCat = previsteMese.filter((p) => p.categoria === catSel);
                 return (
-                  <div className="mt-2 border-t border-border pt-4">
+                  <div className="mt-2 border-t border-border pt-4 desk:mt-0 desk:border-t-0 desk:pt-0">
                     <div className="flex items-center gap-2">
                       <span
                         className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
@@ -478,7 +550,7 @@ function HomePage() {
                 );
               })()
             )}
-          </>
+          </div>
         ) : (
           <EmptyState
             icon={Wallet}

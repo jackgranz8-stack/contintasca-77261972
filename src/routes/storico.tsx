@@ -1,7 +1,9 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { toast } from "sonner";
 import {
+  ArrowDown,
+  ArrowUp,
   CalendarClock,
   ListFilter,
   SearchX,
@@ -13,6 +15,7 @@ import {
   Repeat,
   Search,
   Sparkles,
+  Trash2,
   X,
 } from "lucide-react";
 import { sum, txInMonth, useApp } from "@/lib/store";
@@ -39,6 +42,10 @@ import { RicercaStorico } from "@/components/RicercaStorico";
 import { ChiediSpese } from "@/components/ChiediSpese";
 import { contieneTesto } from "@/lib/descrizioni";
 import type { Recurring, Transaction } from "@/lib/types";
+import { useIsDesktop } from "@/hooks/use-desktop";
+
+/** Colonne per cui si può ordinare la tabella dello storico (solo computer). */
+type ColonnaOrdine = "data" | "nota" | "categoria" | "importo";
 
 export const Route = createFileRoute("/storico")({
   head: () => ({
@@ -97,6 +104,29 @@ function StoricoPage() {
   const [prossimeAperte, setProssimeAperte] = useState(false);
   const [ricDaModificare, setRicDaModificare] = useState<Recurring | null>(null);
   const [ricDaEliminare, setRicDaEliminare] = useState<string | null>(null);
+
+  // Solo computer: tabella ordinabile e ricerca che filtra mentre si scrive.
+  const desk = useIsDesktop();
+  const [ordine, setOrdine] = useState<{ col: ColonnaOrdine; dir: "asc" | "desc" }>({
+    col: "data",
+    dir: "desc",
+  });
+  const ricercaDeskRef = useRef<HTMLInputElement | null>(null);
+
+  // "/" porta il cursore nella ricerca, come in Gmail e GitHub.
+  useEffect(() => {
+    if (!desk) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
+      if (document.querySelector("[data-overlay]")) return;
+      e.preventDefault();
+      ricercaDeskRef.current?.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [desk]);
 
   // Chip sempre visibili: solo gli ultimi 12 mesi, dal più recente al meno
   // recente, per non allungarsi all'infinito con l'uso nel tempo. Per periodi
@@ -193,8 +223,31 @@ function StoricoPage() {
     toast.success(`${n} transazioni esportate`);
   };
 
-  return (
-    <div className="space-y-4">
+  const nomeCategoria = (id: string) => state.categorie.find((c) => c.id === id)?.nome ?? "";
+  const ordinate = !desk
+    ? filtrate
+    : [...filtrate].sort((a, b) => {
+        let diff = 0;
+        if (ordine.col === "importo") diff = a.importo - b.importo;
+        else if (ordine.col === "nota")
+          diff = (a.nota || nomeCategoria(a.categoria)).localeCompare(
+            b.nota || nomeCategoria(b.categoria),
+            "it",
+            { sensitivity: "base" },
+          );
+        else if (ordine.col === "categoria")
+          diff = nomeCategoria(a.categoria).localeCompare(nomeCategoria(b.categoria), "it", {
+            sensitivity: "base",
+          });
+        else diff = a.data < b.data ? -1 : a.data > b.data ? 1 : 0;
+        if (ordine.dir === "desc") diff = -diff;
+        // A parità (stesso importo, stessa categoria...) la più recente prima.
+        if (diff === 0) diff = a.data < b.data ? 1 : a.data > b.data ? -1 : 0;
+        return diff;
+      });
+
+  const intestazionePagina = (
+    <>
       <div className="flex items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold tracking-tight">Storico</h1>
         {/* Domande libere sulle spese (components/ChiediSpese). */}
@@ -209,77 +262,13 @@ function StoricoPage() {
       </div>
 
       <ChiediSpese open={chiediAperto} onClose={() => setChiediAperto(false)} />
-
-      {/*
-       * Ricerca: il campo della pagina serve solo ad aprire la schermata di
-       * ricerca a tutto schermo (RicercaStorico), dove si scrive davvero.
-       * Il tocco mette comunque a fuoco questo campo, così su iPhone la
-       * tastiera si apre subito e resta su quando il fuoco passa al campo
-       * della schermata di ricerca.
-       */}
-      <div className="flex items-center gap-2 rounded-2xl border border-border bg-surface px-4 py-3">
-        <Search size={16} className="shrink-0 text-muted-foreground" />
-        <input
-          value={ricerca}
-          onFocus={() => setRicercaAperta(true)}
-          onChange={() => setRicercaAperta(true)}
-          placeholder="Cerca nella descrizione"
-          aria-label="Cerca nella descrizione"
-          className="w-full min-w-0 bg-transparent text-base outline-none placeholder:text-muted-foreground"
-        />
-        {q && (
-          <button
-            type="button"
-            onClick={() => setRicerca("")}
-            aria-label="Cancella ricerca"
-            className="-mr-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-surface-2 text-muted-foreground"
-          >
-            <X size={13} />
-          </button>
-        )}
-      </div>
-
-      <RicercaStorico
-        open={ricercaAperta}
-        valoreIniziale={ricerca}
-        transazioni={state.transazioni}
-        onAnnulla={chiudiRicerca}
-        onApplica={(testo) => {
-          setRicerca(testo);
-          setRicercaAperta(false);
-        }}
-        chipPeriodo={
-          <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1">
-            <button
-              onClick={() => {
-                setPeriodoRange(null);
-                setMeseSel(new Set());
-              }}
-              className={chipClass(!periodoRange && meseSel.size === 0)}
-            >
-              Sempre
-            </button>
-            {periodoRange && (
-              <button
-                onClick={() => setPeriodoRange(null)}
-                className={`flex items-center gap-1 ${chipClass(true)}`}
-              >
-                <Calendar size={13} />
-                {formatDay(periodoRange.da)} – {formatDay(periodoRange.a)}
-              </button>
-            )}
-            {mesiDisponibili.map((m) => (
-              <button key={m} onClick={() => toggleMese(m)} className={chipClass(meseSel.has(m))}>
-                {monthChipLabel(m)}
-              </button>
-            ))}
-          </div>
-        }
-      />
-
+    </>
+  );
+  const filtri = (
+    <>
       {/* Filtri rapidi: mese e categoria, selezionabili insieme per filtri personalizzati */}
       <div className="space-y-2">
-        <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1">
+        <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 desk:flex-wrap desk:overflow-visible">
           <button
             onClick={() => setPeriodoAperto((v) => !v)}
             className={`flex shrink-0 items-center gap-1 rounded-full border px-3.5 py-2 text-xs ${
@@ -338,7 +327,7 @@ function StoricoPage() {
           </div>
         </div>
 
-        <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1">
+        <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 desk:flex-wrap desk:overflow-visible">
           <button onClick={() => setCatSel(new Set())} className={chipClass(catSel.size === 0)}>
             Tutte le categorie
           </button>
@@ -363,7 +352,10 @@ function StoricoPage() {
           })}
         </div>
       </div>
-
+    </>
+  );
+  const grafico = (
+    <>
       {/* Grafico a barre: seleziona/deseleziona un mese toccando una barra.
           Segue gli stessi filtri della lista (ricerca e categorie): con
           "benzina" cercata, ogni barra mostra solo la benzina di quel mese.
@@ -403,7 +395,10 @@ function StoricoPage() {
           onSelect={toggleMese}
         />
       </section>
-
+    </>
+  );
+  const totale = (
+    <>
       <section className="card-hero p-5">
         <p className="text-xs text-muted-foreground">
           Totale {meseLabel}
@@ -414,7 +409,10 @@ function StoricoPage() {
           {filtrate.length} {filtrate.length === 1 ? "transazione" : "transazioni"}
         </p>
       </section>
-
+    </>
+  );
+  const esportaBtn = (
+    <>
       {/* Al posto del donut: una nuvola sottile per l'export, con conferma prima di esportare */}
       <div className="flex justify-start">
         <button
@@ -426,7 +424,10 @@ function StoricoPage() {
           Esporta in Excel
         </button>
       </div>
-
+    </>
+  );
+  const prossimeBox = (
+    <>
       {/* Prossime spese: sezione a parte, collassabile, sopra la lista. Unisce
           le spese inserite con data futura e le ricorrenti che non sono ancora
           scattate questo mese (queste ultime non esistono nei dati finché non
@@ -543,7 +544,371 @@ function StoricoPage() {
           </div>
         </section>
       )}
+    </>
+  );
+  const finestre = (
+    <>
+      <AddExpenseModal
+        open={daModificare !== null}
+        edit={daModificare}
+        onClose={() => setDaModificare(null)}
+      />
 
+      <AddExpenseModal
+        open={daDuplicare !== null}
+        preset={daDuplicare}
+        onClose={() => setDaDuplicare(null)}
+      />
+
+      <ConfirmPopup
+        open={confermaExport}
+        onClose={() => setConfermaExport(false)}
+        title="Esportare questo filtro in Excel?"
+        description="Verranno esportate solo le transazioni che rispettano i filtri attualmente selezionati."
+        confirmLabel="Esporta"
+        onConfirm={() => {
+          setConfermaExport(false);
+          esporta();
+        }}
+      />
+
+      <EditRecurringModal
+        open={ricDaModificare !== null}
+        edit={ricDaModificare}
+        onClose={() => setRicDaModificare(null)}
+      />
+
+      {/* Eliminare una ricorrente non è come eliminare una spesa: si cancella la
+          regola che la genera, quindi sparisce anche da tutti i mesi a venire.
+          Va detto chiaramente, altrimenti sembra di stare togliendo solo la
+          voce di questo mese. */}
+      <ConfirmPopup
+        open={ricDaEliminare !== null}
+        onClose={() => setRicDaEliminare(null)}
+        title="Eliminare la spesa ricorrente?"
+        description="Non verrà più registrata in automatico nei prossimi mesi. Le spese già registrate in passato restano nello storico."
+        confirmLabel="Elimina"
+        onConfirm={() => {
+          if (!ricDaEliminare) return;
+          deleteRecurring(ricDaEliminare);
+          setRicDaEliminare(null);
+          toast.success("Spesa ricorrente eliminata");
+        }}
+      />
+
+      <ConfirmPopup
+        open={daEliminare !== null}
+        onClose={() => setDaEliminare(null)}
+        title="Eliminare la transazione?"
+        description="L'operazione non è annullabile."
+        confirmLabel="Elimina"
+        onConfirm={() => {
+          if (!daEliminare) return;
+          deleteTransaction(daEliminare);
+          setDaEliminare(null);
+          toast.success("Transazione eliminata");
+        }}
+      />
+    </>
+  );
+
+  /*
+   * VERSIONE DA COMPUTER
+   * Stessi dati e stessi filtri del telefono, ma la lista diventa una tabella
+   * ordinabile (clic sull'intestazione di colonna), la ricerca filtra mentre
+   * scrivi e i riquadri di riepilogo stanno in una colonna a destra.
+   * Doppio clic su una riga = modifica.
+   */
+  const intestazione = (col: ColonnaOrdine, etichetta: string, classe = "") => {
+    const attiva = ordine.col === col;
+    return (
+      <th
+        scope="col"
+        aria-sort={attiva ? (ordine.dir === "asc" ? "ascending" : "descending") : "none"}
+        className={`px-3 py-3 font-medium ${classe}`}
+      >
+        <button
+          type="button"
+          onClick={() =>
+            setOrdine((o) =>
+              o.col === col
+                ? { col, dir: o.dir === "asc" ? "desc" : "asc" }
+                : { col, dir: col === "data" || col === "importo" ? "desc" : "asc" },
+            )
+          }
+          className={`inline-flex items-center gap-1 hover:text-foreground ${
+            attiva ? "text-foreground" : ""
+          } ${classe.includes("text-right") ? "flex-row-reverse" : ""}`}
+        >
+          {etichetta}
+          {attiva && (ordine.dir === "asc" ? <ArrowUp size={12} /> : <ArrowDown size={12} />)}
+        </button>
+      </th>
+    );
+  };
+
+  const tabella = (
+    <section className="card-surface overflow-hidden">
+      {ordinate.length === 0 ? (
+        <div className="p-6">
+          <EmptyState
+            icon={q ? SearchX : ListFilter}
+            title={q ? "Nessun risultato" : "Nessuna spesa in questo periodo"}
+            description={
+              q
+                ? `Nessuna spesa corrisponde a "${q}". Prova con un altro termine o cambia periodo.`
+                : "Prova ad allargare i filtri: un altro mese, oppure tutte le categorie."
+            }
+            {...(filtriAttivi ? { actionLabel: "Azzera i filtri", onAction: azzeraFiltri } : {})}
+          />
+        </div>
+      ) : (
+        <table className="w-full text-sm">
+          <thead className="border-b border-border text-left text-[11px] tracking-wide text-muted-foreground uppercase">
+            <tr>
+              {intestazione("data", "Data", "w-[120px] pl-5")}
+              {intestazione("nota", "Descrizione")}
+              {intestazione("categoria", "Categoria", "w-[200px]")}
+              {intestazione("importo", "Importo", "w-[130px] text-right")}
+              <th scope="col" className="w-[120px] pr-5">
+                <span className="sr-only">Azioni</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {ordinate.map((t) => {
+              const c = state.categorie.find((x) => x.id === t.categoria);
+              const colore = c?.colore ?? "#9AA6A0";
+              return (
+                <tr
+                  key={t.id}
+                  onDoubleClick={() => setDaModificare(t)}
+                  className="group border-b border-border/60 last:border-0 hover:bg-surface-2/50"
+                >
+                  <td className="py-2.5 pr-3 pl-5 whitespace-nowrap text-muted-foreground">
+                    {formatDay(t.data)}
+                  </td>
+                  <td className="max-w-0 px-3 py-2.5">
+                    <span className="flex items-center gap-1.5">
+                      <span className="truncate">{t.nota || (c?.nome ?? "Spesa")}</span>
+                      {t.ricorrenteId && (
+                        <span
+                          title="Generata da una spesa ricorrente"
+                          aria-label="Generata da una spesa ricorrente"
+                          className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary"
+                        >
+                          <Repeat size={10} />
+                        </span>
+                      )}
+                    </span>
+                  </td>
+                  <td className="px-3 py-2.5">
+                    <span className="flex items-center gap-2">
+                      <span
+                        aria-hidden
+                        className="h-2.5 w-2.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: colore }}
+                      />
+                      <span className="truncate">{c?.nome ?? "Categoria eliminata"}</span>
+                    </span>
+                  </td>
+                  <td className="px-3 py-2.5 text-right font-semibold whitespace-nowrap">
+                    {eur(t.importo)}
+                  </td>
+                  <td className="py-1.5 pr-4 pl-2">
+                    <div className="flex justify-end gap-0.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDaDuplicare({
+                            importo: t.importo,
+                            categoria: t.categoria,
+                            nota: t.nota,
+                          })
+                        }
+                        title="Duplica"
+                        aria-label="Duplica"
+                        className="rounded-lg p-1.5 text-muted-foreground hover:bg-surface-2 hover:text-foreground"
+                      >
+                        <Copy size={15} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDaModificare(t)}
+                        title="Modifica"
+                        aria-label="Modifica"
+                        className="rounded-lg p-1.5 text-muted-foreground hover:bg-surface-2 hover:text-foreground"
+                      >
+                        <Pencil size={15} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDaEliminare(t.id)}
+                        title="Elimina"
+                        aria-label="Elimina"
+                        className="rounded-lg p-1.5 text-muted-foreground hover:bg-danger/15 hover:text-danger"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+          <tfoot className="border-t border-border bg-surface-2/40 text-xs text-muted-foreground">
+            <tr>
+              <td colSpan={3} className="py-3 pl-5">
+                {ordinate.length} {ordinate.length === 1 ? "transazione" : "transazioni"}
+              </td>
+              <td className="px-3 py-3 text-right text-sm font-semibold whitespace-nowrap text-foreground">
+                {eur(sum(ordinate))}
+              </td>
+              <td />
+            </tr>
+          </tfoot>
+        </table>
+      )}
+    </section>
+  );
+
+  const ricercaDesk = (
+    <div className="flex items-center gap-2 rounded-2xl border border-border bg-surface px-4 py-2.5 focus-within:border-primary">
+      <Search size={16} className="shrink-0 text-muted-foreground" />
+      <input
+        ref={ricercaDeskRef}
+        value={ricerca}
+        onChange={(e) => setRicerca(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            setRicerca("");
+            e.currentTarget.blur();
+          }
+        }}
+        placeholder="Cerca nella descrizione"
+        aria-label="Cerca nella descrizione"
+        className="w-full min-w-0 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+      />
+      {q ? (
+        <button
+          type="button"
+          onClick={() => setRicerca("")}
+          aria-label="Cancella ricerca"
+          className="-mr-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-surface-2 text-muted-foreground"
+        >
+          <X size={13} />
+        </button>
+      ) : (
+        <kbd className="shrink-0 rounded-md border border-border px-1.5 py-0.5 font-sans text-[11px] text-muted-foreground">
+          /
+        </kbd>
+      )}
+    </div>
+  );
+
+  if (desk) {
+    return (
+      <div className="space-y-5">
+        {intestazionePagina}
+        <div className="grid items-start gap-5 deskwide:grid-cols-[minmax(0,1fr)_340px]">
+          {/* Colonna di riepilogo: a destra sugli schermi ampi, sopra la
+              tabella (su due colonne) su quelli più stretti. */}
+          <aside className="grid gap-4 desk:grid-cols-2 deskwide:col-start-2 deskwide:row-start-1 deskwide:grid-cols-1">
+            <div className="space-y-3">
+              {totale}
+              {esportaBtn}
+            </div>
+            {grafico}
+            {prossime.length > 0 && (
+              <div className="desk:col-span-2 deskwide:col-span-1">{prossimeBox}</div>
+            )}
+          </aside>
+          <div className="min-w-0 space-y-4 deskwide:col-start-1 deskwide:row-start-1">
+            {ricercaDesk}
+            {filtri}
+            {tabella}
+          </div>
+        </div>
+        {finestre}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      {intestazionePagina}
+      {/*
+       * Ricerca: il campo della pagina serve solo ad aprire la schermata di
+       * ricerca a tutto schermo (RicercaStorico), dove si scrive davvero.
+       * Il tocco mette comunque a fuoco questo campo, così su iPhone la
+       * tastiera si apre subito e resta su quando il fuoco passa al campo
+       * della schermata di ricerca.
+       */}
+      <div className="flex items-center gap-2 rounded-2xl border border-border bg-surface px-4 py-3">
+        <Search size={16} className="shrink-0 text-muted-foreground" />
+        <input
+          value={ricerca}
+          onFocus={() => setRicercaAperta(true)}
+          onChange={() => setRicercaAperta(true)}
+          placeholder="Cerca nella descrizione"
+          aria-label="Cerca nella descrizione"
+          className="w-full min-w-0 bg-transparent text-base outline-none placeholder:text-muted-foreground"
+        />
+        {q && (
+          <button
+            type="button"
+            onClick={() => setRicerca("")}
+            aria-label="Cancella ricerca"
+            className="-mr-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-surface-2 text-muted-foreground"
+          >
+            <X size={13} />
+          </button>
+        )}
+      </div>
+
+      <RicercaStorico
+        open={ricercaAperta}
+        valoreIniziale={ricerca}
+        transazioni={state.transazioni}
+        onAnnulla={chiudiRicerca}
+        onApplica={(testo) => {
+          setRicerca(testo);
+          setRicercaAperta(false);
+        }}
+        chipPeriodo={
+          <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1">
+            <button
+              onClick={() => {
+                setPeriodoRange(null);
+                setMeseSel(new Set());
+              }}
+              className={chipClass(!periodoRange && meseSel.size === 0)}
+            >
+              Sempre
+            </button>
+            {periodoRange && (
+              <button
+                onClick={() => setPeriodoRange(null)}
+                className={`flex items-center gap-1 ${chipClass(true)}`}
+              >
+                <Calendar size={13} />
+                {formatDay(periodoRange.da)} – {formatDay(periodoRange.a)}
+              </button>
+            )}
+            {mesiDisponibili.map((m) => (
+              <button key={m} onClick={() => toggleMese(m)} className={chipClass(meseSel.has(m))}>
+                {monthChipLabel(m)}
+              </button>
+            ))}
+          </div>
+        }
+      />
+
+      {filtri}
+      {grafico}
+      {totale}
+      {esportaBtn}
+      {prossimeBox}
       <section className="space-y-2">
         {filtrate.length === 0 && (
           <EmptyState
@@ -620,67 +985,7 @@ function StoricoPage() {
         })}
       </section>
 
-      <AddExpenseModal
-        open={daModificare !== null}
-        edit={daModificare}
-        onClose={() => setDaModificare(null)}
-      />
-
-      <AddExpenseModal
-        open={daDuplicare !== null}
-        preset={daDuplicare}
-        onClose={() => setDaDuplicare(null)}
-      />
-
-      <ConfirmPopup
-        open={confermaExport}
-        onClose={() => setConfermaExport(false)}
-        title="Esportare questo filtro in Excel?"
-        description="Verranno esportate solo le transazioni che rispettano i filtri attualmente selezionati."
-        confirmLabel="Esporta"
-        onConfirm={() => {
-          setConfermaExport(false);
-          esporta();
-        }}
-      />
-
-      <EditRecurringModal
-        open={ricDaModificare !== null}
-        edit={ricDaModificare}
-        onClose={() => setRicDaModificare(null)}
-      />
-
-      {/* Eliminare una ricorrente non è come eliminare una spesa: si cancella la
-          regola che la genera, quindi sparisce anche da tutti i mesi a venire.
-          Va detto chiaramente, altrimenti sembra di stare togliendo solo la
-          voce di questo mese. */}
-      <ConfirmPopup
-        open={ricDaEliminare !== null}
-        onClose={() => setRicDaEliminare(null)}
-        title="Eliminare la spesa ricorrente?"
-        description="Non verrà più registrata in automatico nei prossimi mesi. Le spese già registrate in passato restano nello storico."
-        confirmLabel="Elimina"
-        onConfirm={() => {
-          if (!ricDaEliminare) return;
-          deleteRecurring(ricDaEliminare);
-          setRicDaEliminare(null);
-          toast.success("Spesa ricorrente eliminata");
-        }}
-      />
-
-      <ConfirmPopup
-        open={daEliminare !== null}
-        onClose={() => setDaEliminare(null)}
-        title="Eliminare la transazione?"
-        description="L'operazione non è annullabile."
-        confirmLabel="Elimina"
-        onConfirm={() => {
-          if (!daEliminare) return;
-          deleteTransaction(daEliminare);
-          setDaEliminare(null);
-          toast.success("Transazione eliminata");
-        }}
-      />
+      {finestre}
     </div>
   );
 }

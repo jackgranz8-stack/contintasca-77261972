@@ -5,6 +5,15 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
+ * VERSIONE DA COMPUTER
+ * "desk:" = schermo da almeno 1024px CON mouse/trackpad; "deskwide:" = lo
+ * stesso da 1280px in su. La regola è la stessa di src/hooks/use-desktop.ts:
+ * se ne cambi una, cambia anche l'altra.
+ */
+@custom-variant desk (@media (min-width: 1024px) and (pointer: fine) and (hover: hover));
+@custom-variant deskwide (@media (min-width: 1280px) and (pointer: fine) and (hover: hover));
+
+/*
  * Conti in Tasca — design system
  * Tema scuro (default) + tema chiaro, entrambi con accento verde lime.
  * Il tema attivo è determinato da una classe su <html>: nessuna classe o
@@ -626,7 +635,6 @@
   padding-bottom: calc(var(--nav-height) + var(--nav-lift) + 12px);
 }
 
-
 /*
  * VETRO "LIQUIDO" stile Apple, per i pannelli che devono staccarsi dal resto.
  *
@@ -669,10 +677,18 @@
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(38% 55% at 18% 12%, color-mix(in oklab, var(--accent-lime) 34%, transparent), transparent 70%),
+    radial-gradient(
+      38% 55% at 18% 12%,
+      color-mix(in oklab, var(--accent-lime) 34%, transparent),
+      transparent 70%
+    ),
     /* Il secondo alone usa il turchese della palette categorie: è già nel
        linguaggio visivo dell'app, non un colore inventato per l'occasione. */
-    radial-gradient(42% 60% at 88% 84%, color-mix(in oklab, #62d5e5 26%, transparent), transparent 72%);
+    radial-gradient(
+        42% 60% at 88% 84%,
+        color-mix(in oklab, #62d5e5 26%, transparent),
+        transparent 72%
+      );
   filter: blur(26px);
   opacity: 0.55;
 }
@@ -839,5 +855,93 @@
     overflow-y: auto;
     overscroll-behavior-y: contain;
     -webkit-overflow-scrolling: touch;
+  }
+}
+
+/*
+ * MENU LATERALE (solo computer). Su telefono non esiste: lì c'è la barra
+ * "a nuvola" in basso. Vedi components/SideNav.tsx.
+ */
+.app-sidebar {
+  display: none;
+}
+
+/*
+ * VERSIONE DA COMPUTER
+ *
+ * Da 1024px in su, e solo con mouse o trackpad (stessa regola della variante
+ * "desk" e di hooks/use-desktop.ts), l'app smette di essere un "telefono"
+ * centrato nella finestra e usa tutto lo schermo:
+ *
+ * - a sinistra il menu laterale fisso, al posto della barra in basso;
+ * - a destra il contenuto, largo quanto serve: le dashboard (Home, Storico)
+ *   fino a 1320px, i moduli (Budget, Profilo) in una colonna più raccolta;
+ * - la pagina scorre normalmente con la rotella, senza riquadri interni.
+ *
+ * Questo blocco viene DOPO quello della cornice da telefono qui sopra e ne
+ * annulla le regole per .app-frame: fra 640 e 1023px (finestra stretta)
+ * resta la cornice, da 1024px in su vince questo. Accesso e onboarding
+ * (.app-page) restano nella cornice anche qui: sono schermate brevi e
+ * centrate, stanno bene così.
+ */
+@media (min-width: 1024px) and (pointer: fine) and (hover: hover) {
+  body {
+    background-color: var(--color-background);
+  }
+
+  .app-frame {
+    display: grid;
+    grid-template-columns: 248px minmax(0, 1fr);
+    align-items: start;
+    position: relative;
+    transform: none;
+    margin: 0;
+    max-width: none;
+    height: auto;
+    min-height: 100vh;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    overflow: visible;
+  }
+
+  .app-scroll {
+    overflow: visible;
+    min-height: 100vh;
+  }
+
+  .app-sidebar {
+    display: flex;
+    flex-direction: column;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    padding: 1.5rem 1rem 1.25rem;
+    border-right: 1px solid var(--color-border);
+    background-color: var(--nav-bg-solid);
+  }
+
+  /* Margini e larghezza del contenuto: questi valori vincono sulle classi
+     da telefono (max-w-[430px], safe-x, pb-nav) perché questo foglio non è
+     dentro un "layer" di Tailwind. */
+  .app-content {
+    max-width: 1320px;
+    padding: 2rem 2.5rem 3rem;
+  }
+
+  .app-content[data-larghezza="stretta"] {
+    max-width: 800px;
+  }
+
+  /* Su computer niente barra in basso e niente fascia sotto l'orologio. */
+  .app-nav,
+  .status-bar-scrim {
+    display: none;
+  }
+
+  /* Barre di scorrimento sottili ma visibili: col mouse servono a capire
+     quanto è lunga la pagina (su telefono restano nascoste). */
+  html {
+    scrollbar-width: thin;
   }
 }
