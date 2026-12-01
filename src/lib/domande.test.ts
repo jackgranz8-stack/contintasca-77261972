@@ -129,6 +129,27 @@ describe("rispondi", () => {
     expect(r.valore).toBe(eurTest(47.75));
   });
 
+  it("media mensile per categoria", () => {
+    const r = chiedi({ tipo: "media_mensile", periodo: { tipo: "ultimi_mesi", n: 2 } });
+    // Settembre-ottobre: cibo 128 / 2 mesi, auto 95,5 / 2 mesi.
+    expect(r.valore).toBe(eurTest(111.75));
+    expect(r.righe?.map((x) => [x.etichetta, x.valore])).toEqual([
+      ["Cibo", eurTest(64)],
+      ["Auto", eurTest(47.75)],
+    ]);
+    expect(r.grafico).toBe("barre");
+  });
+
+  it("media mensile di una sola categoria: niente suddivisione", () => {
+    const r = chiedi({
+      tipo: "media_mensile",
+      periodo: { tipo: "ultimi_mesi", n: 2 },
+      categorie: ["cibo"],
+    });
+    expect(r.valore).toBe(eurTest(64));
+    expect(r.righe).toBeUndefined();
+  });
+
   it("ultima volta", () => {
     const r = chiedi({ tipo: "ultima", periodo: { tipo: "tutto" }, testo: "benzina" });
     expect(r.valore).toBe("5 ott 2026");
