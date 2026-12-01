@@ -875,7 +875,7 @@
  *
  * - a sinistra il menu laterale fisso, al posto della barra in basso;
  * - a destra il contenuto, largo quanto serve: le dashboard (Home, Storico)
- *   fino a 1320px, i moduli (Budget, Profilo) in una colonna più raccolta;
+ *   fino a 1320px, Budget e Profilo (due colonne di schede) fino a 1120px;
  * - la pagina scorre normalmente con la rotella, senza riquadri interni.
  *
  * Questo blocco viene DOPO quello della cornice da telefono qui sopra e ne
@@ -946,6 +946,30 @@
     cursor: not-allowed;
   }
 
+  /*
+   * EFFETTI AL PASSAGGIO DEL MOUSE
+   * Sul telefono non esiste il "passare sopra": qui sì, ed è il modo in cui
+   * un'interfaccia da computer dice "questo si può cliccare". Effetti leggeri
+   * e uguali ovunque, così non serve ricordarseli in ogni componente:
+   * - pulsanti verdi: appena più luminosi;
+   * - intestazioni delle schede a tendina (Preferenze, Prossime spese,
+   *   Spese ricorrenti...): leggera velatura;
+   * - chip dei filtri non attivi: bordo e testo più evidenti.
+   */
+  .lime-fill:not(:disabled):hover {
+    filter: brightness(1.06);
+  }
+
+  .card-surface > button:hover,
+  .glass-card > button:hover {
+    background-color: color-mix(in oklab, var(--color-foreground) 4%, transparent);
+  }
+
+  button.rounded-full.border.text-muted-foreground:hover {
+    border-color: var(--color-muted-foreground);
+    color: var(--color-foreground);
+  }
+
   .app-frame {
     display: grid;
     grid-template-columns: 248px minmax(0, 1fr);
@@ -986,8 +1010,8 @@
     padding: 2rem 2.5rem 3rem;
   }
 
-  .app-content[data-larghezza="stretta"] {
-    max-width: 800px;
+  .app-content[data-larghezza="media"] {
+    max-width: 1120px;
   }
 
   /* Su computer niente barra in basso e niente fascia sotto l'orologio. */
