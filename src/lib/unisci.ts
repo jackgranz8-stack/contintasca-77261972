@@ -38,6 +38,7 @@ export function unisciModifiche(remoto: AppState, base: AppState, locale: AppSta
     categorie: unisciLista(remoto.categorie, base.categorie, locale.categorie),
     transazioni: unisciLista(remoto.transazioni, base.transazioni, locale.transazioni),
     ricorrenti: unisciLista(remoto.ricorrenti, base.ricorrenti, locale.ricorrenti),
+    scadenze: unisciLista(remoto.scadenze ?? [], base.scadenze ?? [], locale.scadenze ?? []),
     // Profilo e consigli ignorati si modificano solo dall'app.
     profilo:
       JSON.stringify(base.profilo) !== JSON.stringify(locale.profilo)

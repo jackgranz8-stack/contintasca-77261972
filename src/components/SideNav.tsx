@@ -1,15 +1,17 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Home, List, PieChart, Plus, User } from "lucide-react";
+import { CalendarClock, Home, List, PieChart, Plus, User } from "lucide-react";
 
 /**
- * Le stesse quattro sezioni della barra in basso del telefono, con il numero
+ * Le sezioni della barra in basso del telefono più Scadenze (per ora solo su
+ * computer), con il numero
  * da premere sulla tastiera per raggiungerle (vedi le scorciatoie in AppShell).
  */
 const voci = [
   { to: "/", label: "Home", icon: Home, tasto: "1" },
   { to: "/storico", label: "Storico", icon: List, tasto: "2" },
   { to: "/budget", label: "Budget", icon: PieChart, tasto: "3" },
-  { to: "/profilo", label: "Profilo", icon: User, tasto: "4" },
+  { to: "/scadenze", label: "Scadenze", icon: CalendarClock, tasto: "4" },
+  { to: "/profilo", label: "Profilo", icon: User, tasto: "5" },
 ] as const;
 
 /**
@@ -77,7 +79,7 @@ export function SideNav({ onAdd }: { onAdd: () => void }) {
 
       <p className="mt-auto px-2 text-[11px] leading-relaxed text-muted-foreground">
         Scorciatoie: <span className="font-medium text-foreground">N</span> nuova spesa ·{" "}
-        <span className="font-medium text-foreground">1–4</span> sezioni ·{" "}
+        <span className="font-medium text-foreground">1–5</span> sezioni ·{" "}
         <span className="font-medium text-foreground">Esc</span> chiudi
       </p>
     </aside>

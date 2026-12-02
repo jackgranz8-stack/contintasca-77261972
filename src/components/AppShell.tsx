@@ -39,7 +39,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const navigate = useNavigate();
   const isAuthRoute = pathname.startsWith("/auth") || pathname.startsWith("/reset-password");
-  const paginaLarga = pathname === "/" || pathname.startsWith("/storico");
+  const paginaLarga =
+    pathname === "/" || pathname.startsWith("/storico") || pathname.startsWith("/scadenze");
 
   const [bannerVisible, setBannerVisible] = useState(offlinePending);
   const [bannerIn, setBannerIn] = useState(false);
@@ -95,7 +96,7 @@ export function AppShell({ children }: { children: ReactNode }) {
    * SCORCIATOIE DA TASTIERA (pensate per il computer, innocue sul telefono)
    *
    * - N (o +): nuova spesa;
-   * - 1, 2, 3, 4: Home, Storico, Budget, Profilo.
+   * - 1–5: Home, Storico, Budget, Scadenze, Profilo.
    *
    * Non scattano mentre si scrive in un campo, con Ctrl/Cmd/Alt premuti
    * (così Cmd+N del browser resta suo) o quando è già aperta una finestra
@@ -108,7 +109,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       "1": "/",
       "2": "/storico",
       "3": "/budget",
-      "4": "/profilo",
+      "4": "/scadenze",
+      "5": "/profilo",
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;

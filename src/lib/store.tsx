@@ -13,11 +13,13 @@ import { db } from "@/integrations/external/client";
 import { loadRemoteState, persistDiff, wipeRemote } from "./remote";
 import { saveOfflineCache, loadOfflineCache, clearOfflineCache } from "./offlineCache";
 import { unisciModifiche } from "./unisci";
+import { segnaPagata } from "./scadenze";
 import {
   initialState,
   type AppState,
   type Category,
   type Recurring,
+  type Scadenza,
   type Transaction,
 } from "./types";
 import { currentMonth, monthKey, shiftMonth, todayISO, uid } from "./format";
@@ -82,6 +84,11 @@ type Ctx = {
   updateCategory: (id: string, patch: Partial<Category>) => void;
   deleteCategory: (id: string) => boolean;
   addRecurring: (r: Omit<Recurring, "id">) => void;
+  addScadenza: (x: Omit<Scadenza, "id" | "archiviata">) => void;
+  updateScadenza: (id: string, patch: Partial<Scadenza>) => void;
+  deleteScadenza: (id: string) => void;
+  /** Crea la spesa e sposta (o archivia) la scadenza: vedi lib/scadenze.ts. */
+  pagaScadenza: (id: string, pagamento: { importo: number; data: string }) => void;
   updateRecurring: (id: string, patch: Partial<Recurring>) => void;
   deleteRecurring: (id: string) => void;
   dismissTip: (id: string) => void;
@@ -526,7 +533,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       deleteCategory: (id) => {
         const used =
           state.transazioni.some((t) => t.categoria === id) ||
-          state.ricorrenti.some((r) => r.categoria === id);
+          state.ricorrenti.some((r) => r.categoria === id) ||
+          (state.scadenze ?? []).some((x) => x.categoria === id && !x.archiviata);
         if (used) return false;
         update((s) => ({ ...s, categorie: s.categorie.filter((c) => c.id !== id) }));
         return true;
@@ -560,6 +568,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }),
       deleteRecurring: (id) =>
         update((s) => ({ ...s, ricorrenti: s.ricorrenti.filter((r) => r.id !== id) })),
+      addScadenza: (x) =>
+        update((s) => ({
+          ...s,
+          scadenze: [...(s.scadenze ?? []), { ...x, id: uid(), archiviata: false }],
+        })),
+      updateScadenza: (id, patch) =>
+        update((s) => ({
+          ...s,
+          scadenze: (s.scadenze ?? []).map((x) => (x.id === id ? { ...x, ...patch } : x)),
+        })),
+      deleteScadenza: (id) =>
+        update((s) => ({ ...s, scadenze: (s.scadenze ?? []).filter((x) => x.id !== id) })),
+      pagaScadenza: (id, pagamento) => update((s) => segnaPagata(s, id, pagamento)),
       dismissTip: (id) => update((s) => ({ ...s, consigliIgnorati: [...s.consigliIgnorati, id] })),
       reset: () => {
         const acc = accountRef.current;

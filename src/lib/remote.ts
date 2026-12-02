@@ -12,13 +12,16 @@ import {
   type CategoryRow,
   type ProfileRow,
   type RecurringRow,
+  type ScadenzaRow,
   type TransactionRow,
   categoryPayload,
   num,
   profiloEsteso,
   recurringPayload,
+  scadenzaPayload,
   toCategory,
   toRecurring,
+  toScadenza,
   toTransaction,
   transactionPayload,
 } from "./righeDb";
@@ -52,14 +55,28 @@ async function tutteLeRighe<T>(tabella: string, colonne: string, userId: string)
   }
 }
 
+/**
+ * Le scadenze, lette in modo tollerante: se la tabella non esistesse ancora
+ * (database non aggiornato) l'app si apre comunque, senza scadenze, invece di
+ * fermarsi con un errore di caricamento.
+ */
+async function righeScadenze(userId: string): Promise<ScadenzaRow[]> {
+  try {
+    return await tutteLeRighe<ScadenzaRow>("scadenze", "*", userId);
+  } catch {
+    return [];
+  }
+}
+
 export async function loadRemoteState(userId: string): Promise<AppState> {
-  const [profileRes, catRows, txRows, recRows, tipRes] = await Promise.all([
+  const [profileRes, catRows, txRows, recRows, tipRes, scadRows] = await Promise.all([
     db.from("profiles").select("*").eq("user_id", userId).maybeSingle(),
     tutteLeRighe<CategoryRow>("categories", "*", userId),
     tutteLeRighe<TransactionRow>("transactions", "*", userId),
     tutteLeRighe<RecurringRow>("recurring", "*", userId),
     // Poche righe per utente e senza colonna id certa: basta una richiesta.
     db.from("dismissed_insights").select("key").eq("user_id", userId),
+    righeScadenze(userId),
   ]);
 
   const firstError = profileRes.error ?? tipRes.error;
@@ -69,6 +86,7 @@ export async function loadRemoteState(userId: string): Promise<AppState> {
   const categorie = catRows.map(toCategory).sort((a, b) => a.nome.localeCompare(b.nome, "it"));
   const transazioni = txRows.map(toTransaction);
   const ricorrenti = recRows.map(toRecurring);
+  const scadenze = scadRows.map(toScadenza);
   const consigliIgnorati = ((tipRes.data ?? []) as { key: string }[]).map((r) => r.key);
 
   const base = initialState();
@@ -76,6 +94,7 @@ export async function loadRemoteState(userId: string): Promise<AppState> {
     categorie,
     transazioni,
     ricorrenti,
+    scadenze,
     consigliIgnorati,
     profilo: {
       ...base.profilo,
@@ -176,6 +195,29 @@ export async function persistDiff(prev: AppState, next: AppState, userId: string
     );
   }
 
+  // scadenze
+  const prevScad = byId(prev.scadenze ?? []);
+  const nextScad = byId(next.scadenze ?? []);
+  const scadUpsert = (next.scadenze ?? []).filter((x) => !same(prevScad.get(x.id), x));
+  const scadDelete = (prev.scadenze ?? []).filter((x) => !nextScad.has(x.id)).map((x) => x.id);
+  if (scadUpsert.length) {
+    ops.push(
+      db
+        .from("scadenze")
+        .upsert(scadUpsert.map((x) => scadenzaPayload(x, userId)))
+        .then(({ error }) => fail(error)),
+    );
+  }
+  if (scadDelete.length) {
+    ops.push(
+      db
+        .from("scadenze")
+        .delete()
+        .in("id", scadDelete)
+        .then(({ error }) => fail(error)),
+    );
+  }
+
   // transazioni
   const prevTx = byId(prev.transazioni);
   const nextTx = byId(next.transazioni);
@@ -226,6 +268,7 @@ export async function persistDiff(prev: AppState, next: AppState, userId: string
 export async function wipeRemote(userId: string) {
   await db.from("transactions").delete().eq("user_id", userId);
   await db.from("recurring").delete().eq("user_id", userId);
+  await db.from("scadenze").delete().eq("user_id", userId);
   await db.from("categories").delete().eq("user_id", userId);
   await db.from("dismissed_insights").delete().eq("user_id", userId);
   await db.from("profiles").delete().eq("user_id", userId);

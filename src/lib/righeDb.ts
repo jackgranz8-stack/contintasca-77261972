@@ -1,4 +1,4 @@
-import { type Category, type Recurring, type Transaction } from "./types";
+import { type Category, type Recurring, type Scadenza, type Transaction } from "./types";
 import { currentMonth } from "./format";
 
 /**
@@ -24,6 +24,20 @@ export type TransactionRow = {
   date: string;
   note: string | null;
   recurring_id: string | null;
+  /** Colonna aggiunta con 20261202090000_scadenze.sql. */
+  scadenza_id?: string | null;
+};
+
+export type ScadenzaRow = {
+  id: string;
+  category_id: string | null;
+  name: string | null;
+  amount: number | string | null;
+  due_date: string;
+  every_months: number | null;
+  notice_days: number | null;
+  note: string | null;
+  archived: boolean | null;
 };
 
 export type RecurringRow = {
@@ -90,8 +104,36 @@ export function toTransaction(r: TransactionRow): Transaction {
     data: (r.date ?? "").slice(0, 10),
     nota: r.note ?? "",
     ricorrenteId: r.recurring_id ?? null,
+    scadenzaId: r.scadenza_id ?? null,
   };
 }
+
+export function toScadenza(r: ScadenzaRow): Scadenza {
+  return {
+    id: r.id,
+    nome: r.name ?? "Scadenza",
+    categoria: r.category_id ?? "",
+    importo: num(r.amount),
+    data: (r.due_date ?? "").slice(0, 10),
+    ogniMesi: r.every_months && r.every_months > 0 ? r.every_months : null,
+    preavviso: r.notice_days ?? 7,
+    nota: r.note ?? "",
+    archiviata: r.archived ?? false,
+  };
+}
+
+export const scadenzaPayload = (s: Scadenza, userId: string) => ({
+  id: s.id,
+  user_id: userId,
+  category_id: s.categoria || null,
+  name: s.nome,
+  amount: s.importo,
+  due_date: s.data,
+  every_months: s.ogniMesi,
+  notice_days: s.preavviso,
+  note: s.nota ?? "",
+  archived: s.archiviata,
+});
 
 export function toRecurring(r: RecurringRow): Recurring {
   const giorno = Math.min(28, Math.max(1, r.day ?? 1));
@@ -131,6 +173,7 @@ export const transactionPayload = (t: Transaction, userId: string) => ({
   date: t.data,
   note: t.nota ?? "",
   recurring_id: t.ricorrenteId ?? null,
+  scadenza_id: t.scadenzaId ?? null,
 });
 
 export const recurringPayload = (r: Recurring, userId: string) => ({
