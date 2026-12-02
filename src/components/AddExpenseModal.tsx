@@ -26,13 +26,7 @@ import { CHIUSURA_RITARDATA_MS, SuggerimentiDescrizione } from "./SuggerimentiDe
 import { ConfirmPopup } from "./ConfirmPopup";
 import { useIsDesktop } from "@/hooks/use-desktop";
 import { TrasformaIn } from "./TrasformaIn";
-import {
-  PREAVVISI,
-  RIPETIZIONI,
-  aggiungiMesi,
-  etichettaPreavviso,
-  etichettaRipetizione,
-} from "@/lib/scadenze";
+import { RicorrenteForm, ScadenzaForm } from "./ScadenzaModal";
 import type { Rif } from "@/lib/trasforma";
 
 /**
@@ -75,36 +69,18 @@ const MARGINE_ALTO_CORPO = 6;
 const SUGGERIMENTI_MAX = 3;
 
 /**
- * I quattro modi di inserire una spesa. Il foglio è sempre lo stesso: cambia
- * solo la parte sulla data in fondo (vedi "TIPO" nel corpo del foglio).
+ * I quattro tipi di inserimento. Spesa e Programmata usano questo foglio;
+ * Ricorrente e Scadenza mostrano, dentro lo stesso foglio, i loro moduli
+ * dedicati (components/ScadenzaModal.tsx). Si passa da uno all'altro con le
+ * linguette in alto, portandosi dietro importo, descrizione e categoria.
  */
 export type TipoInserimento = "spesa" | "programmata" | "ricorrente" | "scadenza";
 
-const TIPI_INSERIMENTO: {
-  id: TipoInserimento;
-  label: string;
-  spiega: string;
-  icon: typeof Repeat;
-}[] = [
-  { id: "spesa", label: "Spesa", spiega: "Già fatta: entra subito nello speso", icon: Receipt },
-  {
-    id: "programmata",
-    label: "Programmata",
-    spiega: "Una volta, in una data futura: conta da quel giorno",
-    icon: CalendarPlus,
-  },
-  {
-    id: "ricorrente",
-    label: "Ricorrente",
-    spiega: "Si registra da sola a ogni scadenza",
-    icon: Repeat,
-  },
-  {
-    id: "scadenza",
-    label: "Scadenza",
-    spiega: "Ti avvisa e la segni tu come pagata (anche ogni mese)",
-    icon: CalendarClock,
-  },
+const TIPI_INSERIMENTO: { id: TipoInserimento; label: string; icon: typeof Repeat }[] = [
+  { id: "spesa", label: "Spesa", icon: Receipt },
+  { id: "programmata", label: "Programmata", icon: CalendarPlus },
+  { id: "ricorrente", label: "Ricorrente", icon: Repeat },
+  { id: "scadenza", label: "Scadenza", icon: CalendarClock },
 ];
 
 export function AddExpenseModal({
@@ -123,15 +99,15 @@ export function AddExpenseModal({
   onTrasformata?: (nuovo: Rif) => void;
   /** Precompilazione (es. duplica transazione) senza collegarsi a una spesa esistente. */
   preset?: Pick<Transaction, "importo" | "categoria" | "nota"> | null;
-  /** Tipo già selezionato all'apertura (es. dal pulsante "Scadenza"): si può cambiare. */
+  /** Tipo già scelto all'apertura (es. dal pulsante "Scadenza"): si può cambiare. */
   tipoIniziale?: TipoInserimento;
-  /** Data già impostata all'apertura (es. doppio clic sul calendario delle scadenze). */
+  /** Data già impostata all'apertura (es. doppio clic sul calendario). */
   dataIniziale?: string | null;
 }) {
-  const { state, addTransaction, updateTransaction, update, addScadenza } = useApp();
+  const { state, addTransaction, updateTransaction, update } = useApp();
   const [tipo, setTipo] = useState<TipoInserimento>(tipoIniziale);
-  const [ogniMesi, setOgniMesi] = useState<number | null>(12);
-  const [preavviso, setPreavviso] = useState(7);
+  /* Ogni cambio di tipo ricrea il modulo dedicato con i valori aggiornati. */
+  const [giroTipo, setGiroTipo] = useState(0);
   const [importo, setImporto] = useState("");
   const [categoria, setCategoria] = useState("");
   /*
@@ -207,8 +183,6 @@ export function AddExpenseModal({
     setFrase("");
     setLettura({ fase: "pronto" });
     setTipo(edit ? "spesa" : tipoIniziale);
-    setOgniMesi(12);
-    setPreavviso(7);
 
     if (edit) {
       setImporto(String(edit.importo).replace(".", ","));
@@ -259,7 +233,7 @@ export function AddExpenseModal({
       );
       setCategoria(state.categorie[0]?.id ?? "");
       categoriaDecisa.current = false;
-      setRipeti(tipoIniziale === "ricorrente");
+      setRipeti(false);
       setRegole({
         cadenza: "mesi",
         intervallo: 1,
@@ -504,6 +478,8 @@ export function AddExpenseModal({
   };
 
   const salva = () => {
+    // Ricorrente e Scadenza hanno il loro modulo, con il suo pulsante.
+    if (!edit && (tipo === "ricorrente" || tipo === "scadenza")) return;
     if (!Number.isFinite(valore) || valore <= 0) {
       toast.error("Inserisci un importo valido");
       return;
@@ -518,20 +494,6 @@ export function AddExpenseModal({
         return;
       }
       salvaEdit(false);
-      return;
-    }
-    if (tipo === "scadenza") {
-      addScadenza({
-        nome: nomeRegola(),
-        categoria,
-        importo: valore,
-        data,
-        ogniMesi,
-        preavviso,
-        nota: "",
-      });
-      toast.success("Scadenza aggiunta: la trovi in Scadenze");
-      onClose();
       return;
     }
     addTransaction({ importo: valore, categoria, data, nota: nota.trim() });
@@ -558,13 +520,7 @@ export function AddExpenseModal({
         ],
       }));
     }
-    toast.success(
-      ripeti
-        ? "Spesa ricorrente creata"
-        : data > todayISO()
-          ? `Spesa programmata per il ${formatDay(data)}`
-          : "Spesa registrata",
-    );
+    toast.success(ripeti ? "Spesa registrata e resa ricorrente" : "Spesa registrata");
     onClose();
   };
 
@@ -573,40 +529,19 @@ export function AddExpenseModal({
     { label: "Oggi", value: todayISO() },
     { label: "Domani", value: shiftDay(1) },
   ];
-  // Date rapide adatte al tipo: nel futuro per programmate e scadenze.
-  const chipsData: { label: string; value: string }[] =
-    !edit && (tipo === "programmata" || tipo === "scadenza")
-      ? [
-          { label: "Domani", value: shiftDay(1) },
-          { label: "Tra una settimana", value: shiftDay(7) },
-          { label: "Tra un mese", value: aggiungiMesi(todayISO(), 1) },
-        ]
-      : dateChips;
 
-  /*
-   * Cambio di tipo: si tengono importo, descrizione e categoria; si adatta
-   * solo la data quando non avrebbe senso (una programmata nel passato, una
-   * spesa nel futuro).
-   */
-  const scegliTipo = (t: TipoInserimento) => {
-    setTipo(t);
-    setRipeti(t === "ricorrente");
-    if (t === "programmata" && data <= todayISO()) setData(shiftDay(1));
-    if (t === "spesa" && data > todayISO()) setData(todayISO());
-  };
+  // Una data futura non entra nello speso del mese: diventa una "spesa
+  // prevista". Va detto subito, altrimenti l'utente la cerca nei totali e non
+  // la trova, pensando che l'app non l'abbia salvata.
+  const isFutura = data > todayISO();
 
-  /* Una spesa con data futura è una programmata, e viceversa: si segue la data. */
+  /* Spesa con data futura = programmata, e viceversa: la linguetta segue la data. */
   const cambiaData = (v: string) => {
     setData(v);
     if (edit || !v) return;
     if (tipo === "spesa" && v > todayISO()) setTipo("programmata");
     else if (tipo === "programmata" && v <= todayISO()) setTipo("spesa");
   };
-
-  // Una data futura non entra nello speso del mese: diventa una "spesa
-  // prevista". Va detto subito, altrimenti l'utente la cerca nei totali e non
-  // la trova, pensando che l'app non l'abbia salvata.
-  const isFutura = data > todayISO();
 
   /*
    * SU COMPUTER: Ctrl+Invio (Cmd+Invio su Mac) salva da qualunque campo,
@@ -628,19 +563,103 @@ export function AddExpenseModal({
     return () => window.removeEventListener("keydown", onKey);
   }, [open, desk, confermaStop]);
 
+  /*
+   * Cambio di tipo. Spesa e Programmata restano su questo foglio: cambia solo
+   * la data (futura per la programmata, oggi per la spesa se era futura).
+   * Ricorrente e Scadenza aprono il loro modulo con i valori già scritti.
+   */
+  const scegliTipo = (t: TipoInserimento) => {
+    setTipo(t);
+    setGiroTipo((n) => n + 1);
+    setCampo(null);
+    if (t === "programmata" && data <= todayISO()) setData(spostaGiorni(todayISO(), 1));
+    if (t === "spesa" && data > todayISO()) setData(todayISO());
+  };
+  const moduloDedicato = !edit && (tipo === "ricorrente" || tipo === "scadenza");
+  const valoriPerModulo = {
+    nome: nota.trim(),
+    importo: importo.trim(),
+    categoria,
+    data,
+  };
+
+  const linguette = !edit && (
+    <div
+      role="tablist"
+      aria-label="Tipo di spesa"
+      className="mb-3 grid shrink-0 grid-cols-4 gap-1 rounded-2xl bg-surface-2 p-1"
+    >
+      {TIPI_INSERIMENTO.map((t) => {
+        const Icon = t.icon;
+        const attivo = tipo === t.id;
+        return (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={attivo}
+            onClick={() => scegliTipo(t.id)}
+            className={`flex items-center justify-center gap-1.5 rounded-xl px-1 py-2 text-xs ${
+              attivo
+                ? "bg-popover font-semibold text-foreground shadow-sm"
+                : "text-muted-foreground"
+            }`}
+          >
+            <Icon size={14} className={attivo ? "text-primary" : ""} />
+            {t.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  if (moduloDedicato) {
+    return (
+      <BottomSheet open={open} onClose={onClose} fullScreen>
+        <div className="mb-2 flex shrink-0 items-center justify-between">
+          <h2 className="text-base font-semibold">
+            {tipo === "scadenza" ? "Nuova scadenza" : "Nuova spesa ricorrente"}
+          </h2>
+          <button
+            onClick={onClose}
+            className="rounded-full bg-surface-2 p-2 text-muted-foreground"
+            aria-label="Chiudi"
+          >
+            <X size={18} />
+          </button>
+        </div>
+        {linguette}
+        <div className="no-scrollbar -mx-5 min-h-0 flex-1 overflow-y-auto overscroll-contain pb-2">
+          {tipo === "scadenza" ? (
+            <ScadenzaForm
+              key={giroTipo}
+              edit={null}
+              iniziale={valoriPerModulo}
+              onDone={onClose}
+              intestazione={false}
+            />
+          ) : (
+            <RicorrenteForm
+              key={giroTipo}
+              iniziale={valoriPerModulo}
+              onDone={onClose}
+              intestazione={false}
+            />
+          )}
+        </div>
+      </BottomSheet>
+    );
+  }
+
   return (
     <BottomSheet open={open} onClose={onClose} fullScreen>
       <div className="mb-2 flex shrink-0 items-center justify-between">
         <h2 className="text-base font-semibold">
           {edit
             ? "Modifica spesa"
-            : tipo === "scadenza"
-              ? "Nuova scadenza"
-              : tipo === "ricorrente"
-                ? "Nuova spesa ricorrente"
-                : tipo === "programmata"
-                  ? "Nuova spesa programmata"
-                  : "Nuova spesa"}
+            : tipo === "programmata"
+              ? "Nuova spesa programmata"
+              : "Nuova spesa"}
         </h2>
         <div className="flex items-center gap-2">
           {!edit && (
@@ -680,6 +699,8 @@ export function AddExpenseModal({
           </button>
         </div>
       </div>
+
+      {linguette}
 
       {/*
        * Fascia che scorre. "min-h-0" serve perché in un contenitore flex un
@@ -926,59 +947,11 @@ export function AddExpenseModal({
               })}
             </div>
 
-            {/*
-             * TIPO (solo per una spesa nuova): Spesa, Programmata, Ricorrente
-             * o Scadenza. Il resto del foglio non cambia; cambia solo questa
-             * parte in fondo. Si può passare da un tipo all'altro quante volte
-             * si vuole prima di salvare.
-             */}
-            {!edit && (
-              <div className="mt-1 mb-3 border-t border-border pt-3">
-                <p className="mb-1.5 text-xs text-muted-foreground">Che tipo di spesa è?</p>
-                <div role="tablist" aria-label="Tipo di spesa" className="grid grid-cols-4 gap-1.5">
-                  {TIPI_INSERIMENTO.map((t) => {
-                    const Icon = t.icon;
-                    const attivo = tipo === t.id;
-                    return (
-                      <button
-                        key={t.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={attivo}
-                        title={t.spiega}
-                        onClick={() => scegliTipo(t.id)}
-                        className={`flex flex-col items-center gap-1 rounded-xl border px-1 py-2 text-[11px] ${
-                          attivo
-                            ? "border-primary bg-surface-2 font-semibold text-foreground"
-                            : "border-border bg-surface text-muted-foreground"
-                        }`}
-                      >
-                        <Icon size={15} className={attivo ? "text-primary" : ""} />
-                        {t.label}
-                      </button>
-                    );
-                  })}
-                </div>
-                <p className="mt-1.5 text-[11px] text-muted-foreground">
-                  {TIPI_INSERIMENTO.find((t) => t.id === tipo)?.spiega}
-                </p>
-              </div>
-            )}
-
             {/* Data */}
-            {!edit && tipo !== "spesa" && (
-              <p className="mb-1.5 text-xs text-muted-foreground">
-                {tipo === "scadenza"
-                  ? "Scade il"
-                  : tipo === "ricorrente"
-                    ? "Prima volta il"
-                    : "Data della spesa"}
-              </p>
-            )}
             <div className="no-scrollbar -mx-4 mb-2.5 flex items-center gap-2 overflow-x-auto px-4">
-              {chipsData.map((d) => (
+              {dateChips.map((d) => (
                 <button
-                  key={d.label}
+                  key={d.value}
                   type="button"
                   onClick={() => cambiaData(d.value)}
                   className={`shrink-0 rounded-full border px-3.5 py-2 text-xs ${
@@ -997,64 +970,28 @@ export function AddExpenseModal({
                 className="chip shrink-0 bg-surface outline-none"
               />
             </div>
-            {isFutura && tipo !== "scadenza" && (
+            {isFutura && (
               <p className="mb-2.5 text-[11px] text-muted-foreground">
                 Data futura: sarà una spesa prevista e verrà conteggiata dal {formatDay(data)}.
               </p>
             )}
 
-            {/* Scadenza: ripetizione e preavviso */}
-            {!edit && tipo === "scadenza" && (
-              <div className="mb-3 grid grid-cols-2 gap-2">
-                <label className="block">
-                  <span className="mb-1 block text-xs text-muted-foreground">Si ripete</span>
-                  <select
-                    value={ogniMesi ?? ""}
-                    onChange={(e) => setOgniMesi(e.target.value ? Number(e.target.value) : null)}
-                    className="w-full rounded-xl border border-border bg-surface px-3 py-2.5 text-sm outline-none"
-                  >
-                    {RIPETIZIONI.map((m) => (
-                      <option key={m ?? 0} value={m ?? ""}>
-                        {m ? etichettaRipetizione(m).replace(/^o/, "O") : "No, una volta sola"}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="block">
-                  <span className="mb-1 block text-xs text-muted-foreground">Avvisami</span>
-                  <select
-                    value={preavviso}
-                    onChange={(e) => setPreavviso(Number(e.target.value))}
-                    className="w-full rounded-xl border border-border bg-surface px-3 py-2.5 text-sm outline-none"
-                  >
-                    {PREAVVISI.map((g) => (
-                      <option key={g} value={g}>
-                        {etichettaPreavviso(g)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-            )}
-
-            {/* Ricorrenza: interruttore solo modificando una spesa esistente */}
-            {edit && (
-              <div className="mb-3 flex items-center gap-3 rounded-2xl border border-border bg-surface px-4 py-2.5">
-                <Repeat size={15} className="shrink-0 text-primary" />
-                <span className="flex-1 truncate text-sm">Spesa ricorrente</span>
-                <button
-                  type="button"
-                  onClick={() => setRipeti((v) => !v)}
-                  aria-pressed={ripeti}
-                  aria-label="Ripeti ogni mese"
-                  className={`h-7 w-12 shrink-0 rounded-full p-1 transition-colors ${ripeti ? "lime-fill" : "bg-surface-2"}`}
-                >
-                  <span
-                    className={`block h-5 w-5 rounded-full bg-background transition-transform ${ripeti ? "translate-x-5" : ""}`}
-                  />
-                </button>
-              </div>
-            )}
+            {/* Ricorrenza */}
+            <div className="mb-3 flex items-center gap-3 rounded-2xl border border-border bg-surface px-4 py-2.5">
+              <Repeat size={15} className="shrink-0 text-primary" />
+              <span className="flex-1 truncate text-sm">Spesa ricorrente</span>
+              <button
+                type="button"
+                onClick={() => setRipeti((v) => !v)}
+                aria-pressed={ripeti}
+                aria-label="Ripeti ogni mese"
+                className={`h-7 w-12 shrink-0 rounded-full p-1 transition-colors ${ripeti ? "lime-fill" : "bg-surface-2"}`}
+              >
+                <span
+                  className={`block h-5 w-5 rounded-full bg-background transition-transform ${ripeti ? "translate-x-5" : ""}`}
+                />
+              </button>
+            </div>
 
             {/* Le opzioni della ricorrenza si aprono solo quando serve. */}
             <div
@@ -1098,15 +1035,7 @@ export function AddExpenseModal({
           onClick={salva}
           className="lime-fill flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-base font-semibold active:scale-[0.99]"
         >
-          {edit
-            ? "Salva modifiche"
-            : tipo === "scadenza"
-              ? "Salva scadenza"
-              : tipo === "ricorrente"
-                ? "Salva ricorrente"
-                : tipo === "programmata"
-                  ? "Programma spesa"
-                  : "Salva spesa"}
+          {edit ? "Salva modifiche" : "Salva spesa"}
           {desk && (
             <kbd className="rounded-md bg-black/10 px-1.5 py-0.5 font-sans text-[11px] font-semibold">
               Ctrl+Invio
