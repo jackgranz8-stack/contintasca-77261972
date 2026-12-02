@@ -13,6 +13,7 @@ import {
   LogIn,
   LogOut,
   Mic,
+  Receipt,
   Moon,
   Smartphone,
   Sun,
@@ -28,6 +29,8 @@ import { HOUSING_OPTIONS, PALETTE } from "@/lib/types";
 import { exportTemplate, exportTransactions, parseImportFile } from "@/lib/excel";
 import { ConfirmPopup } from "./ConfirmPopup";
 import { BottomSheet } from "./BottomSheet";
+import { Il730 } from "./Il730";
+import { riepilogo730 } from "@/lib/detrazioni730";
 import { SiriWidget } from "./SiriWidget";
 import { ProfiloSituazione } from "./ProfiloSituazione";
 import { suggestBudgetsWithHistory } from "@/lib/budget-suggest";
@@ -42,7 +45,7 @@ import {
   type SendPushResult,
 } from "@/lib/push";
 
-type Foglio = "nome" | "situazione" | "ricalcolo" | "aspetto" | "excel" | "siri";
+type Foglio = "nome" | "situazione" | "ricalcolo" | "aspetto" | "excel" | "siri" | "730";
 
 /** La parola da scrivere per l'ultima conferma della reimpostazione. */
 const PAROLA_RESET = "CANCELLA";
@@ -283,6 +286,10 @@ export function ProfiloContenuto() {
     .filter(Boolean)
     .join(" · ");
   const temaAttuale = TEMI.find((t) => t.id === tema)?.label ?? "Automatico";
+  const stima730 = riepilogo730(state.transazioni, new Date().getFullYear()).reduce(
+    (t, r) => t + r.detrazione,
+    0,
+  );
   const titoli: Record<Foglio, string> = {
     nome: "Il tuo nome",
     situazione: "La tua situazione",
@@ -290,6 +297,7 @@ export function ProfiloContenuto() {
     aspetto: "Aspetto",
     excel: "Excel",
     siri: "Siri e widget",
+    "730": "Il tuo 730",
   };
 
   /* ---------- intestazione: chi sei ---------- */
@@ -404,6 +412,18 @@ export function ProfiloContenuto() {
           destra={<Interruttore acceso={faceIdOn} />}
         />
       )}
+    </Gruppo>
+  );
+
+  const gruppoFisco = (
+    <Gruppo titolo="Fisco">
+      <Riga
+        icon={Receipt}
+        colore="#62B4E5"
+        etichetta="Il tuo 730"
+        valore={`${eur(stima730)} da recuperare`}
+        onClick={() => setFoglio("730")}
+      />
     </Gruppo>
   );
 
@@ -524,6 +544,7 @@ export function ProfiloContenuto() {
       );
     if (f === "situazione") return <ProfiloSituazione incorporato />;
     if (f === "siri") return <SiriWidget incorporato />;
+    if (f === "730") return <Il730 />;
     if (f === "aspetto")
       return (
         <div className="grid grid-cols-3 gap-2">
@@ -629,6 +650,7 @@ export function ProfiloContenuto() {
           {gruppoApp}
         </div>
         <div className="space-y-5">
+          {gruppoFisco}
           {gruppoDati}
           {gruppoEsci}
           <p className="pb-2 text-center text-[11px] text-muted-foreground">

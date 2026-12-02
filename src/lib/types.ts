@@ -15,6 +15,12 @@ export type Transaction = {
   ricorrenteId?: string | null;
   /** Scadenza da cui è nata la spesa ("Segna come pagata"), se c'è. */
   scadenzaId?: string | null;
+  /** Voce del 730 (lib/detrazioni730.ts) se la spesa va in dichiarazione. */
+  detrazione?: string | null;
+  /** Pagata con carta, bancomat o bonifico (serve per quasi tutte le detrazioni). */
+  tracciabile?: boolean | null;
+  /** Percorso della foto dello scontrino nell'archivio privato. */
+  scontrino?: string | null;
 };
 
 /**

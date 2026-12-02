@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { eliminaScontrino } from "./scontrini";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
 import { db } from "@/integrations/external/client";
@@ -78,7 +79,8 @@ type Ctx = {
   offlinePending: boolean;
   signOut: () => Promise<void>;
   update: (fn: (s: AppState) => AppState) => void;
-  addTransaction: (t: Omit<Transaction, "id">) => void;
+  /** Restituisce l'id della nuova spesa (serve per collegarle lo scontrino). */
+  addTransaction: (t: Omit<Transaction, "id">) => string;
   updateTransaction: (id: string, patch: Partial<Omit<Transaction, "id">>) => void;
   deleteTransaction: (id: string) => void;
   addCategory: (c: Omit<Category, "id">) => Category;
@@ -517,15 +519,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
       offlinePending,
       signOut,
       update,
-      addTransaction: (t) =>
-        update((s) => ({ ...s, transazioni: [...s.transazioni, { ...t, id: uid() }] })),
+      addTransaction: (t) => {
+        const id = uid();
+        update((s) => ({ ...s, transazioni: [...s.transazioni, { ...t, id }] }));
+        return id;
+      },
       updateTransaction: (id, patch) =>
         update((s) => ({
           ...s,
           transazioni: s.transazioni.map((t) => (t.id === id ? { ...t, ...patch } : t)),
         })),
       deleteTransaction: (id) =>
-        update((s) => ({ ...s, transazioni: s.transazioni.filter((t) => t.id !== id) })),
+        update((s) => {
+          // Con la spesa se ne va anche la foto dello scontrino.
+          const foto = s.transazioni.find((t) => t.id === id)?.scontrino;
+          if (foto) void eliminaScontrino(foto);
+          return { ...s, transazioni: s.transazioni.filter((t) => t.id !== id) };
+        }),
       addCategory: (c) => {
         const cat: Category = { ...c, id: uid() };
         update((s) => ({ ...s, categorie: [...s.categorie, cat] }));

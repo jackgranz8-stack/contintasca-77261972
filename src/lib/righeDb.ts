@@ -26,6 +26,10 @@ export type TransactionRow = {
   recurring_id: string | null;
   /** Colonna aggiunta con 20261202090000_scadenze.sql. */
   scadenza_id?: string | null;
+  /** Colonne aggiunte con 20261202170000_detrazioni_scontrini.sql. */
+  deduction?: string | null;
+  traceable?: boolean | null;
+  receipt_path?: string | null;
 };
 
 export type ScadenzaRow = {
@@ -105,6 +109,9 @@ export function toTransaction(r: TransactionRow): Transaction {
     nota: r.note ?? "",
     ricorrenteId: r.recurring_id ?? null,
     scadenzaId: r.scadenza_id ?? null,
+    detrazione: r.deduction ?? null,
+    tracciabile: r.traceable ?? null,
+    scontrino: r.receipt_path ?? null,
   };
 }
 
@@ -174,6 +181,9 @@ export const transactionPayload = (t: Transaction, userId: string) => ({
   note: t.nota ?? "",
   recurring_id: t.ricorrenteId ?? null,
   scadenza_id: t.scadenzaId ?? null,
+  deduction: t.detrazione ?? null,
+  traceable: t.tracciabile ?? null,
+  receipt_path: t.scontrino ?? null,
 });
 
 export const recurringPayload = (r: Recurring, userId: string) => ({
