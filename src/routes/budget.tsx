@@ -9,6 +9,7 @@ import { currentMonth, eur, formatDay, monthLabel, todayISO } from "@/lib/format
 import { ICON_KEYS, iconFor } from "@/lib/icons";
 import { CATEGORY_COLORS, PALETTE, type Category } from "@/lib/types";
 import { ProgressBar } from "@/components/ProgressBar";
+import { ChiudiX } from "@/components/Chiudi";
 import { suggestBudgetsWithHistory } from "@/lib/budget-suggest";
 import { RecurrenceFields, type RegoleRicorrenza } from "@/components/RecurrenceFields";
 import { EmptyState } from "@/components/EmptyState";
@@ -226,10 +227,17 @@ function BudgetPage() {
           </div>
           {ricalcolo && (
             <div className="mt-4 space-y-2">
-              <p className="text-[11px] text-muted-foreground">
-                Ridistribuisce il totale tra le categorie in base alla tua situazione e a quanto hai
-                speso davvero negli ultimi mesi.
-              </p>
+              <div className="flex items-start gap-2">
+                <p className="flex-1 text-[11px] text-muted-foreground">
+                  Ridistribuisce il totale tra le categorie in base alla tua situazione e a quanto
+                  hai speso davvero negli ultimi mesi.
+                </p>
+                <ChiudiX
+                  piccola
+                  onClick={() => setRicalcolo(false)}
+                  etichetta="Chiudi il ricalcolo"
+                />
+              </div>
               <div className="flex gap-2">
                 <div className="flex flex-1 items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2">
                   <input
@@ -371,6 +379,9 @@ function BudgetPage() {
           >
             <div className="overflow-hidden" aria-hidden={!formCat}>
               <div className="border-t border-border p-4 pt-3.5">
+                <div className="mb-2 flex justify-end">
+                  <ChiudiX piccola onClick={() => setFormCat(false)} etichetta="Chiudi" />
+                </div>
                 <input
                   ref={nomeCatRef}
                   value={nuovaCat}

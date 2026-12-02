@@ -35,6 +35,7 @@ import { iconFor } from "@/lib/icons";
 import { TrendBars } from "@/components/TrendBars";
 import { AddExpenseModal } from "@/components/AddExpenseModal";
 import { ConfirmPopup } from "@/components/ConfirmPopup";
+import { ChiudiX } from "@/components/Chiudi";
 import { VisoreAllegati, vociAllegati, type VoceAllegato } from "@/components/VisoreAllegati";
 import { EditRecurringModal } from "@/components/EditRecurringModal";
 import { EmptyState } from "@/components/EmptyState";
@@ -311,6 +312,11 @@ function StoricoPage() {
               >
                 Applica
               </button>
+              <ChiudiX
+                piccola
+                onClick={() => setPeriodoAperto(false)}
+                etichetta="Chiudi il periodo"
+              />
             </div>
           </div>
         </div>
