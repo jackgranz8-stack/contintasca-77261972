@@ -2,13 +2,14 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
-  AlertTriangle,
   CalendarClock,
+  CalendarDays,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  List,
   Pause,
   Pencil,
-  PiggyBank,
   Play,
   Plus,
   Repeat,
@@ -17,25 +18,14 @@ import {
 } from "lucide-react";
 import { useApp } from "@/lib/store";
 import { iconFor } from "@/lib/icons";
-import {
-  MONTHS,
-  currentMonth,
-  eur,
-  formatDay,
-  monthLabel,
-  shiftMonth,
-  todayISO,
-} from "@/lib/format";
-import { fromISO, toISO } from "@/lib/ricorrenze";
-import { etichettaCadenza } from "@/lib/ricorrenze";
+import { MONTHS, currentMonth, eur, monthLabel, shiftMonth, todayISO } from "@/lib/format";
+import { etichettaCadenza, fromISO, prossimaOccorrenza, toISO } from "@/lib/ricorrenze";
 import {
   attive,
   etichettaDistanza,
-  etichettaRipetizione,
   eventiTra,
   fondoMensile,
   prossimiEventi,
-  raggruppaEventi,
   scadute,
   totaleEventi,
   type Evento,
@@ -43,8 +33,7 @@ import {
 } from "@/lib/scadenze";
 import type { Recurring, Scadenza, Transaction } from "@/lib/types";
 import type { Rif } from "@/lib/trasforma";
-import { DESKTOP_QUERY, useIsDesktop } from "@/hooks/use-desktop";
-import { EmptyState } from "@/components/EmptyState";
+import { useIsDesktop } from "@/hooks/use-desktop";
 import { ConfirmPopup } from "@/components/ConfirmPopup";
 import { AddExpenseModal, type TipoInserimento } from "@/components/AddExpenseModal";
 import { EditRecurringModal } from "@/components/EditRecurringModal";
@@ -82,46 +71,50 @@ const giornoEsteso = (iso: string) => {
   return `${d.getDate()} ${(MONTHS[d.getMonth()] ?? "").toLowerCase()}`;
 };
 
-/** Etichetta e colori di ogni tipo, per i chip dei filtri e i badge delle righe. */
-const TIPI: Record<TipoEvento, { etichetta: string; plurale: string }> = {
-  scadenza: { etichetta: "Scadenza", plurale: "Scadenze" },
-  ricorrente: { etichetta: "Ricorrente", plurale: "Ricorrenti" },
-  programmata: { etichetta: "Spesa futura", plurale: "Spese future" },
-};
-
 /** Cosa sta per essere eliminato (una delle tre cose). */
 type DaEliminare = { tipo: TipoEvento; id: string; nome: string };
 
+/** Quante righe si vedono prima di "Mostra tutte". */
+const RIGHE_CORTE = 5;
+
+/** Importo breve per le caselle del calendario: "250€", "1,2k". */
+const eurBreve = (n: number) =>
+  n >= 1000 ? `${(n / 1000).toFixed(1).replace(".", ",")}k` : `${Math.round(n)}€`;
+
+/** Peso mensile di una ricorrente (le settimanali portate al mese). */
+const alMese = (r: Recurring) =>
+  r.cadenza === "settimane"
+    ? (r.importo * 52) / 12 / Math.max(1, r.intervallo)
+    : r.importo / Math.max(1, r.intervallo);
+
 /*
- * SEZIONE SCADENZE (per ora pensata per il computer)
+ * SEZIONE SCADENZE
  *
- * Raccoglie TUTTO ciò che deve ancora arrivare, in un posto solo:
- * - scadenze (bollo, assicurazione...): si segnano pagate a mano;
- * - spese ricorrenti: si registrano da sole alla data;
- * - spese programmate: spese inserite con una data futura.
- * Su computer Storico e Budget non le mostrano più; la Home tiene il suo
- * riepilogo del mese. Sul telefono, finché la sezione non è adattata, restano
- * dove erano.
+ * Tutto ciò che deve ancora arrivare: scadenze (si segnano pagate), spese
+ * ricorrenti (si registrano da sole) e spese con data futura.
  *
- * In alto tre riquadri; sotto il calendario del mese (un pallino del colore
- * della categoria per ogni cosa in arrivo) con l'elenco delle spese
- * ricorrenti, e a destra la lista raggruppata per periodo, filtrabile per
- * tipo. Clic su un giorno: lista di quel giorno; doppio clic: nuova scadenza.
+ * Tre viste, poche parole:
+ * - IN ARRIVO: un'unica lista in ordine di data. Si vedono le prime righe,
+ *   il resto con "Mostra tutte".
+ * - CALENDARIO: il mese con, in ogni giorno, quanto c'è da pagare (più il
+ *   giorno è carico, più la casella è colorata) e il totale del mese. Toccando
+ *   un giorno se ne vede l'elenco sotto.
+ * - RICORRENTI: le regole automatiche, con il totale al mese, da mettere in
+ *   pausa o modificare.
+ * Su computer il calendario sta sempre a sinistra e a destra si sceglie fra
+ * "In arrivo" e "Ricorrenti"; sul telefono le tre viste sono linguette.
  */
 function ScadenzePage() {
   const { state, deleteScadenza, deleteRecurring, updateRecurring, deleteTransaction } = useApp();
   const oggi = todayISO();
   const lista = useMemo(() => attive(state), [state]);
-
-  // Su computer c'è posto per calendario e lista insieme; sul telefono si
-  // parte dalla lista, più leggibile su uno schermo stretto.
   const desk = useIsDesktop();
-  const [vista, setVista] = useState<"mese" | "lista">(() =>
-    typeof window !== "undefined" && window.matchMedia(DESKTOP_QUERY).matches ? "mese" : "lista",
-  );
+
+  const [scheda, setScheda] = useState<"arrivo" | "calendario" | "ricorrenti">("arrivo");
   const [mese, setMese] = useState(currentMonth());
   const [giornoSel, setGiornoSel] = useState<string | null>(null);
-  const [filtro, setFiltro] = useState<TipoEvento | "tutto">("tutto");
+  const [tutteArrivo, setTutteArrivo] = useState(false);
+  const [tutteRic, setTutteRic] = useState(false);
 
   const [formAperto, setFormAperto] = useState(false);
   const [daModificare, setDaModificare] = useState<Scadenza | null>(null);
@@ -159,20 +152,13 @@ function ScadenzePage() {
   }, [daAprire, state]);
 
   const categoria = (id: string) => state.categorie.find((c) => c.id === id);
-  const passaFiltro = (e: Evento) => filtro === "tutto" || e.tipo === filtro;
 
   const prossimi = totaleEventi(state, 30, oggi);
   const fondo = fondoMensile(lista, oggi);
   const inRitardo = scadute(lista, oggi);
-
   const eventi = useMemo(() => prossimiEventi(state, oggi), [state, oggi]);
-  const conteggi = useMemo(() => {
-    const c: Record<TipoEvento, number> = { scadenza: 0, ricorrente: 0, programmata: 0 };
-    for (const e of eventi) c[e.tipo]++;
-    return c;
-  }, [eventi]);
-  const gruppi = raggruppaEventi(eventi.filter(passaFiltro), oggi);
 
+  /* Calendario: le 6 settimane visibili e cosa cade in ogni giorno. */
   const giorni = useMemo(() => giorniCalendario(mese), [mese]);
   const evMese = useMemo(
     () => eventiTra(state, giorni[0] ?? oggi, giorni[41] ?? oggi, oggi),
@@ -180,11 +166,54 @@ function ScadenzePage() {
   );
   const perGiorno = useMemo(() => {
     const m = new Map<string, Evento[]>();
-    for (const e of evMese) if (passaFiltro(e)) m.set(e.data, [...(m.get(e.data) ?? []), e]);
+    for (const e of evMese) m.set(e.data, [...(m.get(e.data) ?? []), e]);
+    // Le scadute del mese mostrato restano nel loro giorno, in rosso.
+    for (const s of inRitardo) {
+      if (s.data.startsWith(mese) && !(m.get(s.data) ?? []).some((e) => e.scadenza?.id === s.id)) {
+        m.set(s.data, [
+          ...(m.get(s.data) ?? []),
+          {
+            chiave: `sc:${s.id}:${s.data}`,
+            tipo: "scadenza",
+            data: s.data,
+            nome: s.nome,
+            importo: s.importo,
+            categoria: s.categoria,
+            prossima: true,
+            scadenza: s,
+          },
+        ]);
+      }
+    }
     return m;
-    // passaFiltro dipende solo da "filtro".
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [evMese, filtro]);
+  }, [evMese, inRitardo, mese]);
+  const totaleMese = [...perGiorno.entries()]
+    .filter(([g]) => g.startsWith(mese))
+    .reduce((a, [, ev]) => a + ev.reduce((b, e) => b + e.importo, 0), 0);
+  const maxGiorno = Math.max(
+    1,
+    ...[...perGiorno.values()].map((ev) => ev.reduce((b, e) => b + e.importo, 0)),
+  );
+
+  /* Ricorrenti in ordine di prossima data (quelle in pausa in fondo). */
+  const ricorrenti = useMemo(
+    () =>
+      [...state.ricorrenti]
+        .map((r) => ({ r, prossima: r.attiva ? prossimaOccorrenza(r, oggi) : null }))
+        .sort((a, b) =>
+          a.prossima && b.prossima
+            ? a.prossima < b.prossima
+              ? -1
+              : 1
+            : a.prossima
+              ? -1
+              : b.prossima
+                ? 1
+                : a.r.nome.localeCompare(b.r.nome, "it"),
+        ),
+    [state.ricorrenti, oggi],
+  );
+  const totaleRicMese = state.ricorrenti.filter((r) => r.attiva).reduce((a, r) => a + alMese(r), 0);
 
   const nuova = (data: string | null = null) => setNuovo({ tipo: "scadenza", data });
   const modifica = (e: Evento) => {
@@ -200,65 +229,51 @@ function ScadenzePage() {
     if (id) setDaEliminare({ tipo: e.tipo, id, nome: e.nome });
   };
 
-  /* ---------- una riga della lista ---------- */
-  const riga = (e: Evento) => {
-    const c = categoria(e.categoria);
+  const iconaCategoria = (id: string, size = 15, piccola = false) => {
+    const c = categoria(id);
     const Icon = iconFor(c?.icona ?? "wallet");
     const colore = c?.colore ?? "#9AA6A0";
+    return (
+      <span
+        className={`flex shrink-0 items-center justify-center rounded-full ${piccola ? "h-8 w-8" : "h-9 w-9"}`}
+        style={{ backgroundColor: `${colore}22`, color: colore }}
+      >
+        <Icon size={size} />
+      </span>
+    );
+  };
+
+  /* ---------- una riga: nome, quando, importo; poco altro ---------- */
+  const riga = (e: Evento) => {
     const scaduta = e.tipo === "scadenza" && e.prossima && e.data < oggi;
-    const dettaglio =
-      e.tipo === "scadenza"
-        ? `${e.prossima ? etichettaDistanza(e.data, oggi) : "ripetizione"} · ${etichettaRipetizione(e.scadenza?.ogniMesi ?? null)}`
-        : e.tipo === "ricorrente" && e.ricorrente
-          ? `${etichettaDistanza(e.data, oggi)} · ${etichettaCadenza(e.ricorrente).toLowerCase()} · si registra da sola`
-          : `${etichettaDistanza(e.data, oggi)} · inserita con data futura`;
     return (
       <li
         key={e.chiave}
         onDoubleClick={() => modifica(e)}
-        // Sul telefono non c'è il passaggio del mouse: un tocco apre la modifica.
         onClick={(ev) => {
+          // Sul telefono non c'è il passaggio del mouse: un tocco apre la modifica.
           if (!desk && !(ev.target as HTMLElement).closest("button")) modifica(e);
         }}
-        className="group flex items-center gap-3 rounded-xl px-2 py-2.5 hover:bg-surface-2/50"
+        className="group flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-surface-2/50"
       >
-        <span
-          className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
-          style={{ backgroundColor: `${colore}22`, color: colore }}
-        >
-          <Icon size={16} />
-          {e.tipo === "ricorrente" && (
-            <span className="absolute -right-0.5 -bottom-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-popover text-primary ring-1 ring-border">
-              <Repeat size={9} />
-            </span>
-          )}
-        </span>
+        {iconaCategoria(e.categoria)}
         <div className="min-w-0 flex-1">
-          <p className="flex items-center gap-2 text-sm">
+          <p className="flex items-center gap-1.5 truncate text-sm">
             <span className="truncate">{e.nome}</span>
-            <span className="shrink-0 rounded-md bg-surface-2 px-1.5 py-px text-[10px] text-muted-foreground">
-              {TIPI[e.tipo].etichetta}
-            </span>
+            {e.tipo === "ricorrente" && (
+              <Repeat
+                size={12}
+                className="shrink-0 text-muted-foreground"
+                aria-label="Si registra da sola"
+              />
+            )}
           </p>
-          <p
-            className={`truncate text-[11px] ${scaduta ? "text-danger" : "text-muted-foreground"}`}
-          >
-            {formatDay(e.data)} · {dettaglio}
+          <p className={`text-[11px] ${scaduta ? "text-danger" : "text-muted-foreground"}`}>
+            {giornoEsteso(e.data)} · {etichettaDistanza(e.data, oggi)}
           </p>
         </div>
         <span className="text-sm font-semibold whitespace-nowrap">{eur(e.importo)}</span>
         <div className="hidden items-center gap-0.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 desk:flex">
-          {e.ricorrente && (
-            <button
-              type="button"
-              onClick={() => e.ricorrente && updateRecurring(e.ricorrente.id, { attiva: false })}
-              title="Metti in pausa"
-              aria-label={`Metti in pausa ${e.nome}`}
-              className="rounded-lg p-1.5 text-muted-foreground hover:bg-surface-2 hover:text-foreground"
-            >
-              <Pause size={14} />
-            </button>
-          )}
           <button
             type="button"
             onClick={() => modifica(e)}
@@ -282,100 +297,123 @@ function ScadenzePage() {
           <button
             type="button"
             onClick={() => setDaPagare(e.scadenza ?? null)}
-            className={`w-[62px] rounded-lg py-1 text-xs font-medium whitespace-nowrap ${
+            className={`w-[60px] rounded-lg py-1 text-xs font-medium ${
               scaduta ? "lime-fill" : "border border-border hover:border-primary hover:text-primary"
             }`}
           >
             Pagata
           </button>
         ) : (
-          <span className="hidden w-[62px] desk:block" aria-hidden />
+          <span className="hidden w-[60px] desk:block" aria-hidden />
         )}
       </li>
     );
   };
 
-  /* ---------- blocchi ---------- */
-  const riquadri = (
-    <div className="grid grid-cols-2 gap-3 desk:grid-cols-3 desk:gap-4">
-      <div className="card-surface p-4 desk:p-5">
-        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <CalendarClock size={14} /> Prossimi 30 giorni
-        </p>
-        <p className="mt-1 text-2xl font-semibold tracking-tight">{eur(prossimi.totale)}</p>
-        <p className="text-[11px] text-muted-foreground">
-          {prossimi.numero === 0
-            ? "Niente in arrivo"
-            : `${prossimi.numero} ${prossimi.numero === 1 ? "spesa" : "spese"} fra scadenze, ricorrenti e spese future`}
-        </p>
-      </div>
-      <div className="card-surface p-4 desk:p-5">
-        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <PiggyBank size={14} /> Fondo scadenze
-        </p>
-        <p className="mt-1 text-2xl font-semibold tracking-tight">
-          {eur(fondo)}
-          <span className="text-sm font-normal text-muted-foreground">/mese</span>
-        </p>
-        <p className="text-[11px] text-muted-foreground">
-          da mettere da parte per le scadenze dei prossimi 12 mesi
-        </p>
-      </div>
-      <div
-        className="card-surface col-span-2 p-4 desk:col-span-1 desk:p-5"
-        style={
-          inRitardo.length
-            ? { borderColor: "color-mix(in oklab, var(--danger) 45%, transparent)" }
-            : undefined
-        }
+  const mostraTutte = (aperto: boolean, nascoste: number, set: (v: boolean) => void) =>
+    nascoste > 0 || aperto ? (
+      <button
+        type="button"
+        onClick={() => set(!aperto)}
+        className="mt-1 flex w-full items-center justify-center gap-1 rounded-xl py-2 text-xs text-muted-foreground hover:bg-surface-2/60 hover:text-foreground"
       >
-        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <AlertTriangle size={14} /> Scadute
-        </p>
-        <p
-          className={`mt-1 text-2xl font-semibold tracking-tight ${inRitardo.length ? "text-danger" : ""}`}
-        >
-          {inRitardo.length}
-        </p>
-        <p className="truncate text-[11px] text-muted-foreground">
-          {inRitardo.length === 0
-            ? "Tutto in regola"
-            : inRitardo
-                .slice(0, 2)
-                .map((s) => `${s.nome} · ${eur(s.importo)}`)
-                .join(", ")}
-        </p>
-      </div>
-    </div>
-  );
+        {aperto ? "Mostra meno" : `Mostra tutte (${nascoste} in più)`}
+        <ChevronDown size={14} className={aperto ? "rotate-180" : ""} />
+      </button>
+    ) : null;
 
-  const filtri = (
-    <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 desk:flex-wrap desk:overflow-visible">
-      {(["tutto", "scadenza", "ricorrente", "programmata"] as const).map((t) => {
-        const attivo = filtro === t;
-        const n = t === "tutto" ? eventi.length : conteggi[t];
-        return (
+  /* ---------- IN ARRIVO ---------- */
+  const evGiorno = giornoSel ? (perGiorno.get(giornoSel) ?? []) : [];
+  const listaArrivo = (
+    <div>
+      {eventi.length === 0 ? (
+        <div className="py-8 text-center">
+          <p className="text-sm text-muted-foreground">Niente in arrivo.</p>
           <button
-            key={t}
             type="button"
-            onClick={() => setFiltro(t)}
-            className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs ${
-              attivo
-                ? "border-primary bg-surface-2 text-foreground"
-                : "border-border text-muted-foreground"
-            }`}
+            onClick={() => nuova()}
+            className="mt-3 inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-xs hover:border-primary hover:text-primary"
           >
-            {t === "tutto" ? "Tutto" : TIPI[t].plurale}{" "}
-            <span className="text-muted-foreground">{n}</span>
+            <Plus size={14} /> Aggiungi una scadenza
           </button>
-        );
-      })}
+        </div>
+      ) : (
+        <>
+          <ul className="space-y-0.5">
+            {(tutteArrivo ? eventi : eventi.slice(0, RIGHE_CORTE)).map(riga)}
+          </ul>
+          {mostraTutte(tutteArrivo, eventi.length - RIGHE_CORTE, setTutteArrivo)}
+        </>
+      )}
     </div>
   );
 
+  /* ---------- RICORRENTI ---------- */
+  const listaRicorrenti = (
+    <div>
+      <div className="mb-2 flex items-center gap-2 px-2">
+        <p className="text-xs text-muted-foreground">
+          Circa{" "}
+          <span className="font-semibold text-foreground">{eur(Math.round(totaleRicMese))}</span> al
+          mese
+        </p>
+        <button
+          type="button"
+          onClick={() => setNuovo({ tipo: "ricorrente", data: null })}
+          className="ml-auto flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-muted-foreground hover:bg-surface-2 hover:text-foreground"
+        >
+          <Plus size={13} /> Aggiungi
+        </button>
+      </div>
+      {ricorrenti.length === 0 ? (
+        <p className="px-2 py-6 text-center text-sm text-muted-foreground">
+          Nessuna spesa ricorrente.
+        </p>
+      ) : (
+        <>
+          <ul className="space-y-0.5">
+            {(tutteRic ? ricorrenti : ricorrenti.slice(0, RIGHE_CORTE)).map(({ r, prossima }) => (
+              <li
+                key={r.id}
+                onClick={(ev) => {
+                  if (!(ev.target as HTMLElement).closest("button")) setRicDaModificare(r);
+                }}
+                className="group flex cursor-pointer items-center gap-3 rounded-xl px-2 py-2 hover:bg-surface-2/50"
+              >
+                <span className={r.attiva ? "" : "opacity-40"}>{iconaCategoria(r.categoria)}</span>
+                <div className="min-w-0 flex-1">
+                  <p className={`truncate text-sm ${r.attiva ? "" : "text-muted-foreground"}`}>
+                    {r.nome}
+                  </p>
+                  <p className="truncate text-[11px] text-muted-foreground">
+                    {r.attiva
+                      ? `${etichettaCadenza(r)}${prossima ? ` · prossima ${giornoEsteso(prossima)}` : ""}`
+                      : "In pausa"}
+                  </p>
+                </div>
+                <span className="text-sm font-semibold whitespace-nowrap">{eur(r.importo)}</span>
+                <button
+                  type="button"
+                  onClick={() => updateRecurring(r.id, { attiva: !r.attiva })}
+                  title={r.attiva ? "Metti in pausa" : "Riattiva"}
+                  aria-label={r.attiva ? `Metti in pausa ${r.nome}` : `Riattiva ${r.nome}`}
+                  className="rounded-lg p-1.5 text-muted-foreground hover:bg-surface-2 hover:text-foreground"
+                >
+                  {r.attiva ? <Pause size={15} /> : <Play size={15} />}
+                </button>
+              </li>
+            ))}
+          </ul>
+          {mostraTutte(tutteRic, ricorrenti.length - RIGHE_CORTE, setTutteRic)}
+        </>
+      )}
+    </div>
+  );
+
+  /* ---------- CALENDARIO ---------- */
   const calendario = (
-    <section className="card-surface p-5">
-      <div className="mb-4 flex items-center gap-2">
+    <section className="card-surface p-4 desk:p-5">
+      <div className="mb-3 flex items-center gap-1">
         <button
           type="button"
           onClick={() => setMese((m) => shiftMonth(m, -1))}
@@ -384,16 +422,12 @@ function ScadenzePage() {
         >
           <ChevronLeft size={18} />
         </button>
-        <h2 className="flex-1 text-center text-sm font-semibold">{monthLabel(mese)}</h2>
-        {mese !== currentMonth() && (
-          <button
-            type="button"
-            onClick={() => setMese(currentMonth())}
-            className="rounded-lg px-2 py-1 text-[11px] text-muted-foreground hover:bg-surface-2 hover:text-foreground"
-          >
-            Oggi
-          </button>
-        )}
+        <div className="flex-1 text-center">
+          <h2 className="text-sm font-semibold">{monthLabel(mese)}</h2>
+          <p className="text-[11px] text-muted-foreground">
+            {totaleMese > 0 ? `${eur(totaleMese)} in arrivo` : "Niente in arrivo"}
+          </p>
+        </div>
         <button
           type="button"
           onClick={() => setMese((m) => shiftMonth(m, 1))}
@@ -403,7 +437,7 @@ function ScadenzePage() {
           <ChevronRight size={18} />
         </button>
       </div>
-      <div className="grid grid-cols-7 gap-1 text-center text-[11px] text-muted-foreground">
+      <div className="grid grid-cols-7 gap-1 text-center text-[10px] text-muted-foreground">
         {GIORNI.map((g, i) => (
           <span key={i} className="pb-1">
             {g}
@@ -411,29 +445,36 @@ function ScadenzePage() {
         ))}
       </div>
       <div className="grid grid-cols-7 gap-1">
-        {giorni.map((g) => {
+        {giorni.map((g, i) => {
           const delMese = g.startsWith(mese);
           const ev = perGiorno.get(g) ?? [];
           const sel = g === giornoSel;
           const totale = ev.reduce((a, e) => a + e.importo, 0);
+          const scaduta = ev.some((e) => e.tipo === "scadenza" && e.prossima && e.data < oggi);
+          // Più il giorno pesa, più la casella si colora (minimo visibile 12%).
+          const intensita = ev.length ? 12 + Math.round((totale / maxGiorno) * 30) : 0;
+          const weekend = i % 7 >= 5;
           return (
             <button
               key={g}
               type="button"
               onClick={() => setGiornoSel(sel ? null : g)}
               onDoubleClick={() => nuova(g)}
-              title={
+              title={ev.length ? `${ev.map((e) => e.nome).join(", ")} · ${eur(totale)}` : undefined}
+              className={`relative flex h-14 flex-col items-center justify-start gap-0.5 rounded-xl pt-1 text-xs transition-colors desk:h-16 ${
+                sel ? "ring-2 ring-primary" : ""
+              } ${delMese ? "" : "opacity-30"} ${!ev.length && weekend ? "bg-surface-2/30" : ""} ${
+                !ev.length ? "hover:bg-surface-2/60" : ""
+              }`}
+              style={
                 ev.length
-                  ? `${ev.map((e) => e.nome).join(", ")} · ${eur(totale)}`
-                  : "Doppio clic: nuova scadenza in questo giorno"
+                  ? {
+                      backgroundColor: `color-mix(in oklab, ${
+                        scaduta ? "var(--danger)" : "var(--primary)"
+                      } ${intensita}%, transparent)`,
+                    }
+                  : undefined
               }
-              className={`flex h-14 flex-col items-center justify-start gap-1 rounded-xl pt-1.5 text-xs transition-colors ${
-                sel
-                  ? "bg-[var(--nav-pill)] ring-1 ring-primary"
-                  : ev.length
-                    ? "bg-surface-2/50 hover:bg-surface-2"
-                    : "hover:bg-surface-2/60"
-              } ${delMese ? "" : "opacity-35"}`}
             >
               <span
                 className={`flex h-6 w-6 items-center justify-center rounded-full ${
@@ -443,259 +484,171 @@ function ScadenzePage() {
                 {fromISO(g).getDate()}
               </span>
               {ev.length > 0 && (
-                <span className="flex items-center gap-0.5">
-                  {ev.slice(0, 3).map((e) => (
-                    <span
-                      key={e.chiave}
-                      className={`h-1.5 w-1.5 rounded-full ${e.tipo === "ricorrente" ? "opacity-60" : ""}`}
-                      style={{ backgroundColor: categoria(e.categoria)?.colore ?? "#9AA6A0" }}
-                    />
-                  ))}
-                  {ev.length > 3 && (
-                    <span className="text-[9px] leading-none text-muted-foreground">
-                      +{ev.length - 3}
-                    </span>
-                  )}
-                </span>
+                <>
+                  <span
+                    className={`text-[10px] leading-none font-semibold ${scaduta ? "text-danger" : ""}`}
+                  >
+                    {eurBreve(totale)}
+                  </span>
+                  <span className="flex gap-0.5">
+                    {ev.slice(0, 3).map((e) => (
+                      <span
+                        key={e.chiave}
+                        className="h-1 w-1 rounded-full"
+                        style={{ backgroundColor: categoria(e.categoria)?.colore ?? "#9AA6A0" }}
+                      />
+                    ))}
+                  </span>
+                </>
               )}
             </button>
           );
         })}
       </div>
-      <p className="mt-3 text-[11px] text-muted-foreground">
-        {desk
-          ? "Clic su un giorno per vederne le spese · doppio clic per aggiungere una scadenza"
-          : "Tocca un giorno per vederne le spese"}
-      </p>
-    </section>
-  );
 
-  /* Tutte le regole ricorrenti, anche quelle in pausa: qui si gestiscono. */
-  const ricorrenti = (
-    <section className="card-surface p-5">
-      <div className="mb-2 flex items-center gap-2">
-        <Repeat size={15} className="text-primary" />
-        <h2 className="text-sm font-semibold">Spese ricorrenti</h2>
-        <span className="text-xs text-muted-foreground">{state.ricorrenti.length}</span>
-        <button
-          type="button"
-          onClick={() => setNuovo({ tipo: "ricorrente", data: null })}
-          className="ml-auto flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-muted-foreground hover:bg-surface-2 hover:text-foreground"
-        >
-          <Plus size={13} /> Aggiungi
-        </button>
-      </div>
-      {state.ricorrenti.length === 0 ? (
-        <p className="py-3 text-xs text-muted-foreground">
-          Affitto, bollette, abbonamenti: impostale una volta e si registrano da sole.
-        </p>
-      ) : (
-        <ul className="space-y-0.5">
-          {state.ricorrenti.map((r) => {
-            const c = categoria(r.categoria);
-            const Icon = iconFor(c?.icona ?? "wallet");
-            const colore = c?.colore ?? "#9AA6A0";
-            return (
-              <li
-                key={r.id}
-                onDoubleClick={() => setRicDaModificare(r)}
-                className="group flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-surface-2/50"
-              >
-                <span
-                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${r.attiva ? "" : "opacity-50"}`}
-                  style={{ backgroundColor: `${colore}22`, color: colore }}
-                >
-                  <Icon size={14} />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className={`truncate text-sm ${r.attiva ? "" : "text-muted-foreground"}`}>
-                    {r.nome}
-                  </p>
-                  <p className="truncate text-[11px] text-muted-foreground">
-                    {etichettaCadenza(r)}
-                    {r.cadenza === "mesi" ? ` il ${r.giorno}` : ""}
-                    {r.fine ? ` · fino al ${formatDay(r.fine)}` : ""}
-                    {r.attiva ? "" : " · in pausa"}
-                  </p>
-                </div>
-                <span className="text-sm font-semibold whitespace-nowrap">{eur(r.importo)}</span>
-                <div className="flex items-center gap-0.5 opacity-60 transition-opacity group-hover:opacity-100">
-                  <button
-                    type="button"
-                    onClick={() => updateRecurring(r.id, { attiva: !r.attiva })}
-                    title={r.attiva ? "Metti in pausa" : "Riattiva"}
-                    aria-label={r.attiva ? `Metti in pausa ${r.nome}` : `Riattiva ${r.nome}`}
-                    className="rounded-lg p-1.5 text-muted-foreground hover:bg-surface-2 hover:text-foreground"
-                  >
-                    {r.attiva ? <Pause size={14} /> : <Play size={14} />}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setRicDaModificare(r)}
-                    title="Modifica"
-                    aria-label={`Modifica ${r.nome}`}
-                    className="rounded-lg p-1.5 text-muted-foreground hover:bg-surface-2 hover:text-foreground"
-                  >
-                    <Pencil size={14} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDaEliminare({ tipo: "ricorrente", id: r.id, nome: r.nome })}
-                    title="Elimina"
-                    aria-label={`Elimina ${r.nome}`}
-                    className="rounded-lg p-1.5 text-muted-foreground hover:bg-danger/15 hover:text-danger"
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </section>
-  );
-
-  const evGiorno = giornoSel ? (perGiorno.get(giornoSel) ?? []) : [];
-
-  const elenco = (
-    <section className="card-surface p-5">
-      {giornoSel ? (
-        <>
-          <div className="mb-2 flex items-center gap-2">
-            <h2 className="text-sm font-semibold">In arrivo il {giornoEsteso(giornoSel)}</h2>
+      {/* Il giorno scelto: cosa c'è, oppure il modo di aggiungerci qualcosa. */}
+      {giornoSel && (
+        <div className="mt-4 border-t border-border pt-3">
+          <div className="mb-1 flex items-center gap-2 px-2">
+            <h3 className="text-sm font-semibold">{giornoEsteso(giornoSel)}</h3>
+            <button
+              type="button"
+              onClick={() => nuova(giornoSel)}
+              className="ml-auto flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-muted-foreground hover:bg-surface-2 hover:text-foreground"
+            >
+              <Plus size={13} /> Aggiungi
+            </button>
             <button
               type="button"
               onClick={() => setGiornoSel(null)}
-              className="ml-auto flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] text-muted-foreground hover:bg-surface-2 hover:text-foreground"
+              aria-label="Chiudi il giorno"
+              className="rounded-lg p-1 text-muted-foreground hover:bg-surface-2 hover:text-foreground"
             >
-              <X size={12} /> Mostra tutto
+              <X size={14} />
             </button>
           </div>
           {evGiorno.length === 0 ? (
-            <div className="py-6 text-center">
-              <p className="text-sm text-muted-foreground">Niente in questo giorno.</p>
-              <button
-                type="button"
-                onClick={() => nuova(giornoSel)}
-                className="mt-3 inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-xs hover:border-primary hover:text-primary"
-              >
-                <Plus size={14} /> Scadenza il {giornoEsteso(giornoSel)}
-              </button>
-            </div>
+            <p className="px-2 py-2 text-xs text-muted-foreground">Niente in questo giorno.</p>
           ) : (
             <ul className="space-y-0.5">{evGiorno.map(riga)}</ul>
           )}
-        </>
-      ) : eventi.length === 0 ? (
-        <EmptyState
-          compact
-          icon={CalendarClock}
-          title="Niente in arrivo"
-          description="Bollo, assicurazione, IMU, affitto, abbonamenti: inseriscili una volta e qui vedi sempre cosa sta per arrivare e quanto mettere da parte."
-          actionLabel="Aggiungi una scadenza"
-          onAction={() => nuova()}
-        />
-      ) : gruppi.length === 0 ? (
-        <p className="py-6 text-center text-sm text-muted-foreground">
-          Nessuna voce di questo tipo.
-        </p>
-      ) : (
-        <div className="space-y-4">
-          {gruppi.map((g) => (
-            <div key={g.chiave}>
-              <h3
-                className={`mb-1 px-2 text-[11px] font-medium tracking-wide uppercase ${
-                  g.chiave === "scadute" ? "text-danger" : "text-muted-foreground"
-                }`}
-              >
-                {g.titolo} · {eur(g.voci.reduce((a, e) => a + e.importo, 0))}
-              </h3>
-              <ul className="space-y-0.5">{g.voci.map(riga)}</ul>
-            </div>
-          ))}
         </div>
       )}
     </section>
   );
 
-  return (
-    <div className="space-y-5">
-      {/* pr-12 sul telefono: in alto a destra c'è la bolla del profilo. */}
-      <header className="flex flex-wrap items-center gap-3 pr-12 desk:pr-0">
-        <div className="basis-full desk:basis-auto">
-          <h1 className="text-2xl font-semibold tracking-tight">Scadenze</h1>
-          <p className="text-xs text-muted-foreground">
-            Scadenze, spese ricorrenti e spese future: tutto ciò che deve ancora arrivare.
-          </p>
-        </div>
-        <div
-          role="tablist"
-          aria-label="Vista"
-          className="flex overflow-hidden rounded-xl border border-border text-xs desk:ml-auto"
-        >
-          {(["mese", "lista"] as const).map((v) => (
-            <button
-              key={v}
-              type="button"
-              role="tab"
-              aria-selected={vista === v}
-              onClick={() => setVista(v)}
-              className={`px-3.5 py-2 ${
-                vista === v
-                  ? "bg-[var(--nav-pill)] font-medium text-foreground"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              {v === "mese" ? "Mese" : "Lista"}
-            </button>
-          ))}
-        </div>
-        {(["scadenza", "ricorrente"] as const).map((t) => (
+  /* Linguette (telefono: tre viste; computer: le due accanto al calendario). */
+  const linguette = (voci: ("arrivo" | "calendario" | "ricorrenti")[]) => (
+    <div
+      role="tablist"
+      aria-label="Vista"
+      className="flex gap-1 rounded-2xl bg-surface-2 p-1 text-xs"
+    >
+      {voci.map((v) => {
+        const attiva = scheda === v;
+        const Icon = v === "arrivo" ? List : v === "calendario" ? CalendarDays : Repeat;
+        return (
           <button
-            key={t}
+            key={v}
             type="button"
-            onClick={() => setNuovo({ tipo: t, data: null })}
-            className="flex items-center gap-1.5 rounded-xl border border-border px-3.5 py-2 text-sm hover:border-primary hover:text-primary"
+            role="tab"
+            aria-selected={attiva}
+            onClick={() => setScheda(v)}
+            className={`flex flex-1 items-center justify-center gap-1.5 rounded-xl px-2 py-2 ${
+              attiva
+                ? "bg-popover font-semibold text-foreground shadow-sm"
+                : "text-muted-foreground"
+            }`}
           >
-            {t === "scadenza" ? <CalendarClock size={15} /> : <Repeat size={15} />}
-            {t === "scadenza" ? "Scadenza" : "Ricorrente"}
+            <Icon size={14} className={attiva ? "text-primary" : ""} />
+            {v === "arrivo" ? "In arrivo" : v === "calendario" ? "Calendario" : "Ricorrenti"}
           </button>
-        ))}
+        );
+      })}
+    </div>
+  );
+
+  /* Una riga di sintesi al posto dei riquadri. */
+  const sintesi = (
+    <p className="text-xs text-muted-foreground">
+      Prossimi 30 giorni{" "}
+      <span className="font-semibold text-foreground">{eur(prossimi.totale)}</span>
+      {fondo > 0 && (
+        <>
+          {" · "}da accantonare{" "}
+          <span className="font-semibold text-foreground">{eur(fondo)}/mese</span>
+        </>
+      )}
+      {inRitardo.length > 0 && (
+        <span className="text-danger">
+          {" · "}
+          {inRitardo.length === 1 ? "1 scaduta" : `${inRitardo.length} scadute`}
+        </span>
+      )}
+    </p>
+  );
+
+  const pannelloDestro = scheda === "ricorrenti" ? listaRicorrenti : listaArrivo;
+  // Su computer il calendario è sempre visibile: la linguetta "Calendario" non serve.
+
+  return (
+    <div className="space-y-4">
+      {/* pr-12 sul telefono: in alto a destra c'è la bolla del profilo. */}
+      <header className="flex items-start gap-3 pr-12 desk:pr-0">
+        <div className="min-w-0 flex-1">
+          <h1 className="text-2xl font-semibold tracking-tight">Scadenze</h1>
+          {sintesi}
+        </div>
         <button
           type="button"
-          onClick={() => setNuovo({ tipo: "spesa", data: null })}
-          aria-label="Nuova spesa"
-          title="Nuova spesa (poi scegli: spesa, ricorrente o scadenza)"
-          className="lime-fill hidden h-9 w-9 items-center justify-center rounded-xl desk:flex"
+          onClick={() => setNuovo({ tipo: "scadenza", data: null })}
+          className="hidden items-center gap-1.5 rounded-xl border border-border px-3.5 py-2 text-sm hover:border-primary hover:text-primary desk:flex"
         >
-          <Plus size={20} strokeWidth={2.6} />
+          <CalendarClock size={15} /> Scadenza
+        </button>
+        <button
+          type="button"
+          onClick={() => setNuovo({ tipo: "ricorrente", data: null })}
+          className="hidden items-center gap-1.5 rounded-xl border border-border px-3.5 py-2 text-sm hover:border-primary hover:text-primary desk:flex"
+        >
+          <Repeat size={15} /> Ricorrente
         </button>
       </header>
 
-      {riquadri}
-      {filtri}
-
-      {!desk ? (
-        /* Telefono: una colonna, prima ciò che si cerca più spesso. */
-        <div className="space-y-4">
-          {vista === "mese" && calendario}
-          {elenco}
-          {ricorrenti}
-        </div>
-      ) : vista === "mese" ? (
-        <div className="grid items-start gap-5 desk:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
-          <div className="space-y-5">
-            {calendario}
-            {ricorrenti}
-          </div>
-          {elenco}
+      {desk ? (
+        <div className="grid items-start gap-5 desk:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+          {calendario}
+          <section className="card-surface space-y-3 p-4 desk:p-5">
+            {linguette(["arrivo", "ricorrenti"])}
+            {pannelloDestro}
+          </section>
         </div>
       ) : (
-        <div className="grid items-start gap-5 desk:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-          {elenco}
-          {ricorrenti}
-        </div>
+        <>
+          {linguette(["arrivo", "calendario", "ricorrenti"])}
+          {scheda === "calendario" ? (
+            calendario
+          ) : (
+            <section className="card-surface p-3">{pannelloDestro}</section>
+          )}
+          {/* Sul telefono i pulsanti di aggiunta stanno in fondo: in alto c'è la bolla. */}
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setNuovo({ tipo: "scadenza", data: null })}
+              className="flex items-center justify-center gap-1.5 rounded-xl border border-border py-2.5 text-sm"
+            >
+              <CalendarClock size={15} /> Nuova scadenza
+            </button>
+            <button
+              type="button"
+              onClick={() => setNuovo({ tipo: "ricorrente", data: null })}
+              className="flex items-center justify-center gap-1.5 rounded-xl border border-border py-2.5 text-sm"
+            >
+              <Repeat size={15} /> Nuova ricorrente
+            </button>
+          </div>
+        </>
       )}
 
       <ScadenzaModal

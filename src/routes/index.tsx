@@ -40,7 +40,7 @@ import { Donut } from "@/components/Donut";
 import { SwipeToDelete } from "@/components/SwipeToDelete";
 import { RiepilogoMese } from "@/components/RiepilogoMese";
 import { useIsDesktop } from "@/hooks/use-desktop";
-import { etichettaDistanza, prossimiEventi, totaleEventi } from "@/lib/scadenze";
+import { etichettaDistanza, prossimiEventi } from "@/lib/scadenze";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -164,11 +164,15 @@ function HomePage() {
   const nome = state.profilo.nome.trim();
 
   // Solo su computer: gli ultimi movimenti registrati, nella colonna di destra.
-  // In arrivo nei prossimi 30 giorni (scadenze, ricorrenti, spese future):
-  // le prime tre, il resto nella sezione Scadenze.
-  const limite30 = spostaGiorni(oggi, 29);
-  const inArrivo = prossimiEventi(state, oggi).filter((e) => e.data <= limite30);
-  const totaleInArrivo = totaleEventi(state, 30, oggi).totale;
+  /*
+   * Scadenze da pagare: solo quelle che scadono entro 2 giorni (o già
+   * scadute). Le ricorrenti e le spese future si registrano da sole, quindi
+   * qui non servono. Se non c'è niente, il riquadro non compare.
+   */
+  const limite = spostaGiorni(oggi, 2);
+  const inArrivo = prossimiEventi(state, oggi).filter(
+    (e) => e.tipo === "scadenza" && e.prossima && e.data <= limite,
+  );
 
   const ultimi = desk
     ? txRealizzate(state.transazioni, oggi)
@@ -237,10 +241,7 @@ function HomePage() {
             <section className="card-surface p-5">
               <div className="mb-2 flex items-center gap-2">
                 <CalendarClock size={16} className="text-primary" />
-                <h2 className="text-sm font-semibold">In arrivo</h2>
-                <span className="text-[11px] text-muted-foreground">
-                  30 giorni · {eur(totaleInArrivo)}
-                </span>
+                <h2 className="text-sm font-semibold">Scadenze da pagare</h2>
                 <Link
                   to="/scadenze"
                   className="ml-auto flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
@@ -249,7 +250,7 @@ function HomePage() {
                 </Link>
               </div>
               <ul className="divide-y divide-border">
-                {inArrivo.slice(0, 3).map((e) => {
+                {inArrivo.map((e) => {
                   const c = state.categorie.find((x) => x.id === e.categoria);
                   const Icon = iconFor(c?.icona ?? "wallet");
                   const scaduta = e.data < oggi;
