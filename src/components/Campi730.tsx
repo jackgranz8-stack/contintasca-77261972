@@ -1,89 +1,114 @@
 import { useEffect, useMemo, useState } from "react";
-import { Camera } from "lucide-react";
-import { FotoScontrino } from "./FotoScontrino";
-import { VOCI_730, proponi730, voce730 } from "@/lib/detrazioni730";
-import { eliminaScontrino, linkScontrini, preparaECarica } from "@/lib/scontrini";
+import { Camera, FileText } from "lucide-react";
 import { toast } from "sonner";
+import { VOCI_730, proponi730, voce730 } from "@/lib/detrazioni730";
+import {
+  caricaAllegato,
+  eImmagine,
+  eliminaScontrino,
+  estensione,
+  linkScontrini,
+  nomeFileScontrino,
+} from "@/lib/scontrini";
 import { useApp } from "@/lib/store";
+import { SceltaAllegato } from "./SceltaAllegato";
+import { VisoreAllegati, type VoceAllegato } from "./VisoreAllegati";
 
-/**
- * 730 E SCONTRINO, nel foglio della spesa: due chip, niente di più.
- *
- * - Chip "730": spenta di base. Se la descrizione fa pensare a una spesa
- *   detraibile ha un puntino che lo suggerisce; un tocco la accende con la
- *   voce proposta (o apre la scelta della voce). Accesa, un tocco apre i
- *   dettagli: voce, pagamento in contanti, togli.
- * - Chip con la fotocamera, tutta a destra: scatta o sceglie la foto dello
- *   scontrino; con la foto mostra la miniatura e, toccata, la apre a tutto
- *   schermo (scarica, cambia, togli).
- */
-export function Campi730({
-  descrizione,
-  nomeCategoria,
-  detrazione,
-  onDetrazione,
-  tracciabile,
-  onTracciabile,
-  fotoNuova,
-  onFotoNuova,
-  fotoSalvata,
-  onTogliFotoSalvata,
-  puoCaricare,
-  nomeFile = "scontrino.jpg",
-}: {
-  descrizione: string;
-  nomeCategoria: string;
+type PropsAllegati = {
+  /** Allegati già salvati (percorsi nell'archivio). */
+  salvati: string[];
+  /** Foto o file scelti ora, caricati al salvataggio. */
+  nuovi: File[];
+  onAggiungi: (files: File[]) => void;
+  onTogliSalvato: (percorso: string) => void;
+  onTogliNuovo: (indice: number) => void;
+  puoCaricare: boolean;
+};
+
+type Props730 = {
   detrazione: string | null;
   onDetrazione: (id: string | null) => void;
   tracciabile: boolean;
   onTracciabile: (v: boolean) => void;
-  fotoNuova: File | null;
-  onFotoNuova: (f: File | null) => void;
-  /** Percorso della foto già salvata (modifica di una spesa). */
-  fotoSalvata: string | null;
-  onTogliFotoSalvata: () => void;
-  puoCaricare: boolean;
-  /** Nome del file quando si scarica la foto. */
-  nomeFile?: string;
-}) {
+};
+
+/**
+ * 730 E ALLEGATI, nei moduli di spese, pagamenti e ricorrenti: due chip,
+ * "730" tutta a sinistra e la fotocamera tutta a destra.
+ *
+ * - "730": spenta di base; un puntino dice che la spesa potrebbe andarci. Un
+ *   tocco la accende con la voce proposta (o apre la scelta); accesa, un tocco
+ *   apre i dettagli: voce, pagamento in contanti, togli.
+ * - Fotocamera: chiede "Foto" o "File" (anche più di uno). Con allegati mostra
+ *   la miniatura e quanti sono; un tocco li apre a tutto schermo (scarica,
+ *   aggiungi, togli).
+ */
+export function Campi730({
+  descrizione,
+  nomeCategoria,
+  data,
+  ...p
+}: {
+  descrizione: string;
+  nomeCategoria: string;
+  /** Data della spesa, per il nome dei file scaricati. */
+  data: string;
+} & Props730 &
+  PropsAllegati) {
   const [dettagli, setDettagli] = useState(false);
-  const [vista, setVista] = useState(false);
+  const [scelta, setScelta] = useState(false);
+  const [visore, setVisore] = useState(false);
   const proposta = useMemo(
     () => proponi730(descrizione, nomeCategoria),
     [descrizione, nomeCategoria],
   );
-  const voce = voce730(detrazione);
+  const voce = voce730(p.detrazione);
 
-  // Anteprima: della foto appena scelta (locale) o di quella già salvata.
-  const [anteprima, setAnteprima] = useState<string | null>(null);
+  // Link per vedere gli allegati salvati e anteprime locali per quelli nuovi.
+  const [link, setLink] = useState<Record<string, string>>({});
+  const chiaveSalvati = p.salvati.join("|");
   useEffect(() => {
-    if (fotoNuova) {
-      const url = URL.createObjectURL(fotoNuova);
-      setAnteprima(url);
-      return () => URL.revokeObjectURL(url);
-    }
-    if (fotoSalvata) {
-      let attivo = true;
-      void linkScontrini([fotoSalvata]).then((m) => {
-        if (attivo) setAnteprima(m[fotoSalvata] ?? null);
-      });
-      return () => {
-        attivo = false;
-      };
-    }
-    setAnteprima(null);
-    return undefined;
-  }, [fotoNuova, fotoSalvata]);
+    if (p.salvati.length === 0) return;
+    let attivo = true;
+    void linkScontrini(p.salvati).then((m) => {
+      if (attivo) setLink(m);
+    });
+    return () => {
+      attivo = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- basta la lista
+  }, [chiaveSalvati]);
+  const anteprimeNuovi = useMemo(() => p.nuovi.map((f) => URL.createObjectURL(f)), [p.nuovi]);
+  useEffect(() => () => anteprimeNuovi.forEach((u) => URL.revokeObjectURL(u)), [anteprimeNuovi]);
 
-  const haFoto = Boolean(fotoNuova || fotoSalvata);
+  const voci: VoceAllegato[] = [
+    ...p.salvati.map((s, n) => ({
+      url: link[s] ?? null,
+      immagine: eImmagine(s),
+      nome: nomeFileScontrino(data, descrizione, estensione(s), n + 1),
+    })),
+    ...p.nuovi.map((f, n) => ({
+      url: anteprimeNuovi[n] ?? null,
+      immagine: f.type.startsWith("image/"),
+      nome: f.name,
+    })),
+  ];
+  const numero = voci.length;
+  const miniatura = voci.find((v) => v.immagine && v.url)?.url ?? null;
   const chip = "flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs";
 
   const tocca730 = () => {
     if (!voce && proposta) {
-      onDetrazione(proposta.id);
+      p.onDetrazione(proposta.id);
       return;
     }
     setDettagli((v) => !v);
+  };
+
+  const togli = (indice: number) => {
+    if (indice < p.salvati.length) p.onTogliSalvato(p.salvati[indice]!);
+    else p.onTogliNuovo(indice - p.salvati.length);
+    if (numero <= 1) setVisore(false);
   };
 
   return (
@@ -118,56 +143,47 @@ export function Campi730({
           )}
         </button>
 
-        {puoCaricare &&
-          (haFoto ? (
+        {p.puoCaricare && (
+          <div className="relative">
             <button
               type="button"
-              onClick={() => anteprima && setVista(true)}
-              title="Vedi la foto dello scontrino"
-              aria-label="Vedi la foto dello scontrino"
-              className={`${chip} border-primary bg-surface-2 pl-1 text-muted-foreground`}
+              onClick={() => (numero > 0 ? setVisore(true) : setScelta((v) => !v))}
+              title={numero > 0 ? "Vedi gli allegati" : "Aggiungi foto o file"}
+              aria-label={numero > 0 ? `Vedi gli allegati (${numero})` : "Aggiungi foto o file"}
+              className={`${chip} text-muted-foreground ${
+                numero > 0 ? "border-primary bg-surface-2 pl-1" : "border-border bg-surface"
+              }`}
             >
-              {anteprima ? (
-                <img src={anteprima} alt="" className="h-6 w-6 rounded-full object-cover" />
-              ) : (
+              {numero === 0 ? (
                 <Camera size={15} />
+              ) : miniatura ? (
+                <img src={miniatura} alt="" className="h-6 w-6 rounded-full object-cover" />
+              ) : (
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-surface">
+                  <FileText size={13} />
+                </span>
               )}
+              {numero > 1 && <span className="font-semibold text-foreground">{numero}</span>}
             </button>
-          ) : (
-            <label
-              className={`${chip} cursor-pointer border-border bg-surface text-muted-foreground`}
-              title="Foto dello scontrino"
-            >
-              <Camera size={15} />
-              <input
-                type="file"
-                accept="image/*"
-                className="hidden"
-                aria-label="Foto dello scontrino"
-                onChange={(e) => {
-                  const f = e.target.files?.[0] ?? null;
-                  if (f) onFotoNuova(f);
-                  e.target.value = "";
+            {scelta && (
+              <SceltaAllegato
+                onScelti={(files) => {
+                  setScelta(false);
+                  p.onAggiungi(files);
                 }}
+                onChiudi={() => setScelta(false)}
               />
-            </label>
-          ))}
+            )}
+          </div>
+        )}
       </div>
 
-      {vista && anteprima && (
-        <FotoScontrino
-          url={anteprima}
-          nomeFile={nomeFile}
-          onChiudi={() => setVista(false)}
-          onCambia={(f) => {
-            onFotoNuova(f);
-            setVista(false);
-          }}
-          onTogli={() => {
-            if (fotoNuova) onFotoNuova(null);
-            else onTogliFotoSalvata();
-            setVista(false);
-          }}
+      {visore && numero > 0 && (
+        <VisoreAllegati
+          voci={voci}
+          onChiudi={() => setVisore(false)}
+          onTogli={togli}
+          onAggiungi={p.onAggiungi}
         />
       )}
 
@@ -179,11 +195,11 @@ export function Campi730({
                 key={v.id}
                 type="button"
                 onClick={() => {
-                  onDetrazione(v.id);
+                  p.onDetrazione(v.id);
                   if (!voce) setDettagli(false);
                 }}
                 className={`rounded-full border px-2.5 py-1 text-[11px] ${
-                  v.id === detrazione
+                  v.id === p.detrazione
                     ? "border-primary bg-surface-2 text-foreground"
                     : "border-border text-muted-foreground"
                 }`}
@@ -196,10 +212,10 @@ export function Campi730({
             <div className="flex items-center gap-2 border-t border-border pt-2 text-[11px]">
               <button
                 type="button"
-                onClick={() => onTracciabile(!tracciabile)}
-                aria-pressed={!tracciabile}
+                onClick={() => p.onTracciabile(!p.tracciabile)}
+                aria-pressed={!p.tracciabile}
                 className={`rounded-full border px-2.5 py-1 ${
-                  !tracciabile
+                  !p.tracciabile
                     ? "border-warn bg-warn/10 text-warn"
                     : "border-border text-muted-foreground"
                 }`}
@@ -207,7 +223,7 @@ export function Campi730({
                 Pagata in contanti
               </button>
               <span className="min-w-0 flex-1 text-muted-foreground">
-                {!tracciabile &&
+                {!p.tracciabile &&
                   (voce.tracciabilita === "eccezioni"
                     ? "Vale solo per farmaci e strutture pubbliche"
                     : "Così non è detraibile")}
@@ -215,7 +231,7 @@ export function Campi730({
               <button
                 type="button"
                 onClick={() => {
-                  onDetrazione(null);
+                  p.onDetrazione(null);
                   setDettagli(false);
                 }}
                 className="text-muted-foreground underline"
@@ -230,60 +246,64 @@ export function Campi730({
   );
 }
 
-/**
- * Stato delle due chip per i moduli che non sono il foglio della spesa
- * (pagamento di una scadenza, ricorrenti). `salvaFoto` carica la foto scelta
- * e passa il percorso a chi salva; se la foto è stata tolta passa null.
- */
-export function useCampi730(iniziale?: {
+type Iniziali = {
   detrazione?: string | null | undefined;
   tracciabile?: boolean | null | undefined;
-  scontrino?: string | null | undefined;
-}) {
+  allegati?: string[] | undefined;
+};
+
+/**
+ * Stato delle due chip. Dopo aver salvato l'oggetto si chiama
+ * `salvaAllegati(chiave, collega)`: cancella gli allegati tolti, carica i
+ * nuovi in sottofondo e passa a `collega` la lista aggiornata dei percorsi.
+ */
+export function useCampi730(iniziale?: Iniziali) {
   const { account } = useApp();
   const [detrazione, setDetrazione] = useState<string | null>(iniziale?.detrazione ?? null);
   const [tracciabile, setTracciabile] = useState(iniziale?.tracciabile ?? true);
-  const [fotoNuova, setFotoNuova] = useState<File | null>(null);
-  const [fotoSalvata, setFotoSalvata] = useState<string | null>(iniziale?.scontrino ?? null);
-  const [originale, setOriginale] = useState<string | null>(iniziale?.scontrino ?? null);
+  const [salvati, setSalvati] = useState<string[]>(iniziale?.allegati ?? []);
+  const [originali, setOriginali] = useState<string[]>(iniziale?.allegati ?? []);
+  const [nuovi, setNuovi] = useState<File[]>([]);
 
   /** Per i fogli che restano montati: riparte dai valori di un altro oggetto. */
-  const reimposta = (v?: typeof iniziale) => {
+  const reimposta = (v?: Iniziali | null) => {
     setDetrazione(v?.detrazione ?? null);
     setTracciabile(v?.tracciabile ?? true);
-    setFotoNuova(null);
-    setFotoSalvata(v?.scontrino ?? null);
-    setOriginale(v?.scontrino ?? null);
+    setSalvati(v?.allegati ?? []);
+    setOriginali(v?.allegati ?? []);
+    setNuovi([]);
   };
 
   const valori = { detrazione, tracciabile: detrazione ? tracciabile : null };
 
-  /**
-   * Da chiamare dopo aver salvato: carica la foto nuova (in sottofondo) e
-   * chiama `collega` con il percorso; se la foto è stata tolta, la cancella
-   * e chiama `collega(null)`.
-   */
-  const salvaFoto = (chiave: string, collega: (percorso: string | null) => void) => {
-    const vecchia = originale;
-    if (vecchia && fotoSalvata === null && !fotoNuova) {
-      void eliminaScontrino(vecchia);
-      collega(null);
-    }
-    if (!fotoNuova || !account) return;
-    const file = fotoNuova;
-    void preparaECarica(account.id, chiave, file).then((percorso) => {
-      if (!percorso) {
-        toast.error("Foto non salvata: riprova");
-        return;
+  const salvaAllegati = (chiave: string, collega: (allegati: string[]) => void) => {
+    const tolti = originali.filter((x) => !salvati.includes(x));
+    for (const t of tolti) void eliminaScontrino(t);
+    if (tolti.length) collega(salvati);
+    if (nuovi.length === 0 || !account) return;
+    const daCaricare = nuovi;
+    const tenuti = salvati;
+    void (async () => {
+      const caricati: string[] = [];
+      let falliti = 0;
+      for (const f of daCaricare) {
+        const percorso = await caricaAllegato(account.id, chiave, f);
+        if (percorso) caricati.push(percorso);
+        else falliti++;
       }
-      collega(percorso);
-      if (vecchia) void eliminaScontrino(vecchia);
-    });
+      if (caricati.length) collega([...tenuti, ...caricati]);
+      if (falliti)
+        toast.error(
+          falliti === 1
+            ? "Un allegato non è stato salvato (massimo 10 MB, foto o PDF)"
+            : `${falliti} allegati non salvati (massimo 10 MB, foto o PDF)`,
+        );
+    })();
   };
 
   return {
     valori,
-    salvaFoto,
+    salvaAllegati,
     reimposta,
     props: {
       detrazione,
@@ -293,11 +313,12 @@ export function useCampi730(iniziale?: {
       },
       tracciabile,
       onTracciabile: setTracciabile,
-      fotoNuova,
-      onFotoNuova: setFotoNuova,
-      fotoSalvata,
-      onTogliFotoSalvata: () => setFotoSalvata(null),
+      salvati,
+      nuovi,
+      onAggiungi: (files: File[]) => setNuovi((v) => [...v, ...files]),
+      onTogliSalvato: (percorso: string) => setSalvati((v) => v.filter((x) => x !== percorso)),
+      onTogliNuovo: (indice: number) => setNuovi((v) => v.filter((_, n) => n !== indice)),
       puoCaricare: Boolean(account),
-    },
+    } satisfies Props730 & PropsAllegati,
   };
 }

@@ -12,7 +12,6 @@ import { BottomSheet } from "./BottomSheet";
 import { useCategoriaAutomatica } from "@/hooks/use-categoria-automatica";
 import { TrasformaIn } from "./TrasformaIn";
 import { Campi730, useCampi730 } from "./Campi730";
-import { nomeFileScontrino } from "@/lib/scontrini";
 import type { Rif } from "@/lib/trasforma";
 
 const campoCls =
@@ -385,7 +384,7 @@ export function RicorrenteForm({
       fine: regole.fine,
       ...campi730.valori,
     });
-    campi730.salvaFoto(id, (percorso) => updateRecurring(id, { scontrino: percorso }));
+    campi730.salvaAllegati(id, (allegati) => updateRecurring(id, { allegati }));
     toast.success("Spesa ricorrente creata");
     onDone();
   };
@@ -497,7 +496,7 @@ export function RicorrenteForm({
       <Campi730
         descrizione={nome}
         nomeCategoria={state.categorie.find((c) => c.id === categoria)?.nome ?? ""}
-        nomeFile={nomeFileScontrino(data, nome)}
+        data={data}
         {...campi730.props}
       />
 
@@ -566,7 +565,7 @@ function ModuloPagamento({
     if (!Number.isFinite(imp) || imp <= 0) return setErrore("Importo non valido");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) return setErrore("Scegli la data");
     const spesaId = pagaScadenza(s.id, { importo: imp, data, ...campi730.valori });
-    campi730.salvaFoto(spesaId, (percorso) => updateTransaction(spesaId, { scontrino: percorso }));
+    campi730.salvaAllegati(spesaId, (allegati) => updateTransaction(spesaId, { allegati }));
     toast.success(
       s.ogniMesi
         ? `${s.nome}: pagata. Prossima scadenza spostata avanti.`
@@ -627,7 +626,7 @@ function ModuloPagamento({
       <Campi730
         descrizione={s.nome}
         nomeCategoria={categoriaNome(s.categoria)}
-        nomeFile={nomeFileScontrino(data, s.nome)}
+        data={data}
         {...campi730.props}
       />
       <p className="text-xs text-muted-foreground">

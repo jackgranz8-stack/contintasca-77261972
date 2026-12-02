@@ -139,7 +139,7 @@ export async function export730(
       Categoria: nome(t.categoria),
       Importo: Number(t.importo.toFixed(2)),
       Pagamento: t.tracciabile === false ? "Contanti" : "Tracciabile",
-      Scontrino: t.scontrino ? "Sì" : "No",
+      Allegati: t.allegati?.length ?? 0,
     })),
   );
   const wb = XLSX.utils.book_new();

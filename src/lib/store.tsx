@@ -534,12 +534,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
         })),
       deleteTransaction: (id) =>
         update((s) => {
-          // Con la spesa se ne va anche la foto dello scontrino.
-          const foto = s.transazioni.find((t) => t.id === id)?.scontrino;
-          const usataAltrove =
-            s.transazioni.some((t) => t.id !== id && t.scontrino === foto) ||
-            s.ricorrenti.some((r) => r.scontrino === foto);
-          if (foto && !usataAltrove) void eliminaScontrino(foto);
+          // Con la spesa se ne vanno anche i suoi allegati (se non servono altrove).
+          const allegati = s.transazioni.find((t) => t.id === id)?.allegati ?? [];
+          for (const a of allegati) {
+            const usato =
+              s.transazioni.some((t) => t.id !== id && t.allegati?.includes(a)) ||
+              s.ricorrenti.some((r) => r.allegati?.includes(a));
+            if (!usato) void eliminaScontrino(a);
+          }
           return { ...s, transazioni: s.transazioni.filter((t) => t.id !== id) };
         }),
       addCategory: (c) => {

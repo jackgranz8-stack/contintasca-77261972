@@ -35,8 +35,7 @@ import { iconFor } from "@/lib/icons";
 import { TrendBars } from "@/components/TrendBars";
 import { AddExpenseModal } from "@/components/AddExpenseModal";
 import { ConfirmPopup } from "@/components/ConfirmPopup";
-import { FotoScontrino } from "@/components/FotoScontrino";
-import { linkScontrini, nomeFileScontrino } from "@/lib/scontrini";
+import { VisoreAllegati, vociAllegati, type VoceAllegato } from "@/components/VisoreAllegati";
 import { EditRecurringModal } from "@/components/EditRecurringModal";
 import { EmptyState } from "@/components/EmptyState";
 import { RicercaStorico } from "@/components/RicercaStorico";
@@ -194,7 +193,7 @@ function StoricoPage() {
   };
   const scoped = catSel.size === 0 ? base : base.filter((t) => catSel.has(t.categoria));
   const filtrate = scoped.filter(passaRicerca).sort((a, b) => (a.data < b.data ? 1 : -1));
-  const [fotoAperta, setFotoAperta] = useState<{ url: string; nome: string } | null>(null);
+  const [allegatiAperti, setAllegatiAperti] = useState<VoceAllegato[] | null>(null);
   const meseArr = [...meseSel].sort();
   const catArr = [...catSel];
   const meseLabel = periodoRange
@@ -400,13 +399,12 @@ function StoricoPage() {
       </section>
     </>
   );
-  /* Foto dello scontrino: un tocco sull'icona la apre (e la si scarica). */
-  const apriFoto = (t: Transaction) => {
-    if (!t.scontrino) return;
-    void linkScontrini([t.scontrino]).then((m) => {
-      const url = m[t.scontrino!];
-      if (url) setFotoAperta({ url, nome: nomeFileScontrino(t.data, t.nota) });
-      else toast.error("Foto non disponibile: controlla la connessione");
+  /* Allegati (foto, PDF): un tocco sull'icona li apre, e da lì si scaricano. */
+  const apriAllegati = (t: Transaction) => {
+    if (!t.allegati?.length) return;
+    void vociAllegati(t.allegati, t.data, t.nota).then((voci) => {
+      if (voci.some((v) => v.url)) setAllegatiAperti(voci);
+      else toast.error("Allegati non disponibili: controlla la connessione");
     });
   };
   const fotoBadge = (t: Transaction) => (
@@ -414,24 +412,21 @@ function StoricoPage() {
       type="button"
       onClick={(e) => {
         e.stopPropagation();
-        apriFoto(t);
+        apriAllegati(t);
       }}
-      title="Vedi lo scontrino"
-      aria-label="Vedi lo scontrino"
-      className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-surface-2 text-muted-foreground hover:text-foreground"
+      title="Vedi gli allegati"
+      aria-label={`Vedi gli allegati (${t.allegati?.length ?? 0})`}
+      className="flex h-5 shrink-0 items-center justify-center gap-0.5 rounded-full bg-surface-2 px-1.5 text-[10px] text-muted-foreground hover:text-foreground"
     >
       <Camera size={11} />
+      {(t.allegati?.length ?? 0) > 1 && t.allegati!.length}
     </button>
   );
 
   const finestre = (
     <>
-      {fotoAperta && (
-        <FotoScontrino
-          url={fotoAperta.url}
-          nomeFile={fotoAperta.nome}
-          onChiudi={() => setFotoAperta(null)}
-        />
+      {allegatiAperti && (
+        <VisoreAllegati voci={allegatiAperti} onChiudi={() => setAllegatiAperti(null)} />
       )}
       <AddExpenseModal
         open={daModificare !== null}
@@ -573,7 +568,7 @@ function StoricoPage() {
                           <Repeat size={10} />
                         </span>
                       )}
-                      {t.scontrino && fotoBadge(t)}
+                      {t.allegati?.length ? fotoBadge(t) : null}
                     </span>
                   </td>
                   <td className="px-3 py-2.5">
@@ -825,7 +820,7 @@ function StoricoPage() {
                         <Repeat size={10} />
                       </span>
                     )}
-                    {t.scontrino && fotoBadge(t)}
+                    {t.allegati?.length ? fotoBadge(t) : null}
                   </p>
                   <p className="text-[11px] text-muted-foreground">
                     {formatDay(t.data)} · {c?.nome ?? "Categoria eliminata"}

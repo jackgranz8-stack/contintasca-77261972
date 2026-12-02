@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { Campi730, useCampi730 } from "./Campi730";
-import { nomeFileScontrino } from "@/lib/scontrini";
 import { toast } from "sonner";
 import { X } from "lucide-react";
 import { useApp } from "@/lib/store";
@@ -101,7 +100,7 @@ export function EditRecurringModal({
       fine: regole.fine,
       ...campi730.valori,
     });
-    campi730.salvaFoto(shown.id, (percorso) => updateRecurring(shown.id, { scontrino: percorso }));
+    campi730.salvaAllegati(shown.id, (allegati) => updateRecurring(shown.id, { allegati }));
     toast.success("Spesa ricorrente aggiornata");
     onClose();
   };
@@ -198,7 +197,7 @@ export function EditRecurringModal({
         <Campi730
           descrizione={nome}
           nomeCategoria={state.categorie.find((c) => c.id === categoria)?.nome ?? ""}
-          nomeFile={nomeFileScontrino(shown.inizio, nome)}
+          data={shown.inizio}
           {...campi730.props}
         />
       </div>

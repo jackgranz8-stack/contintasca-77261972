@@ -21,13 +21,7 @@ import { CHIUSURA_RITARDATA_MS, SuggerimentiDescrizione } from "./SuggerimentiDe
 import { ConfirmPopup } from "./ConfirmPopup";
 import { useIsDesktop } from "@/hooks/use-desktop";
 import { TrasformaIn } from "./TrasformaIn";
-import { Campi730 } from "./Campi730";
-import {
-  caricaScontrino,
-  comprimiFoto,
-  eliminaScontrino,
-  nomeFileScontrino,
-} from "@/lib/scontrini";
+import { Campi730, useCampi730 } from "./Campi730";
 import { RicorrenteForm, ScadenzaForm } from "./ScadenzaModal";
 import type { Rif } from "@/lib/trasforma";
 
@@ -106,7 +100,7 @@ export function AddExpenseModal({
   /** Data già impostata all'apertura (es. doppio clic sul calendario). */
   dataIniziale?: string | null;
 }) {
-  const { state, account, addTransaction, updateTransaction, update } = useApp();
+  const { state, addTransaction, updateTransaction, update } = useApp();
   const [tipo, setTipo] = useState<TipoInserimento>(tipoIniziale);
   /* Ogni cambio di tipo ricrea il modulo dedicato con i valori aggiornati. */
   const [giroTipo, setGiroTipo] = useState(0);
@@ -130,11 +124,8 @@ export function AddExpenseModal({
     fine: null,
   });
   const [confermaStop, setConfermaStop] = useState(false);
-  // 730 e scontrino (components/Campi730.tsx).
-  const [detrazione, setDetrazione] = useState<string | null>(null);
-  const [tracciabile, setTracciabile] = useState(true);
-  const [fotoNuova, setFotoNuova] = useState<File | null>(null);
-  const [fotoSalvata, setFotoSalvata] = useState<string | null>(null);
+  // 730 e allegati (components/Campi730.tsx).
+  const campi730 = useCampi730();
   const importoRef = useRef<HTMLInputElement | null>(null);
   const corpoRef = useRef<HTMLDivElement | null>(null);
   const descrizioneInputRef = useRef<HTMLInputElement | null>(null);
@@ -190,10 +181,7 @@ export function AddExpenseModal({
     setFrase("");
     setLettura({ fase: "pronto" });
     setTipo(edit ? "spesa" : tipoIniziale);
-    setDetrazione(edit?.detrazione ?? null);
-    setTracciabile(edit?.tracciabile ?? true);
-    setFotoNuova(null);
-    setFotoSalvata(edit?.scontrino ?? null);
+    campi730.reimposta(edit);
 
     if (edit) {
       setImporto(String(edit.importo).replace(".", ","));
@@ -409,25 +397,6 @@ export function AddExpenseModal({
   const nomeRegola = () =>
     nota.trim() || state.categorie.find((c) => c.id === categoria)?.nome || "Spesa";
 
-  /**
-   * Carica la foto scelta e la collega alla spesa. Avviene dopo la chiusura
-   * del foglio: la spesa è già salvata, la foto arriva appena caricata.
-   */
-  const caricaFoto = (spesaId: string, daSostituire: string | null) => {
-    if (!fotoNuova || !account) return;
-    const foto = fotoNuova;
-    void comprimiFoto(foto)
-      .then((b) => caricaScontrino(account.id, spesaId, b))
-      .then((percorso) => {
-        if (!percorso) {
-          toast.error("Foto dello scontrino non salvata: riprova dalla spesa");
-          return;
-        }
-        updateTransaction(spesaId, { scontrino: percorso });
-        if (daSostituire) void eliminaScontrino(daSostituire);
-      });
-  };
-
   const salvaEdit = (stopRicorrenza: boolean) => {
     if (!edit) return;
     const patch: Partial<Omit<Transaction, "id">> = {
@@ -435,15 +404,11 @@ export function AddExpenseModal({
       categoria,
       data,
       nota: nota.trim(),
-      detrazione,
-      tracciabile: detrazione ? tracciabile : null,
+      ...campi730.valori,
     };
-    // Foto tolta: si cancella dall'archivio. Foto nuova: si carica dopo.
-    if (edit.scontrino && fotoSalvata === null) {
-      void eliminaScontrino(edit.scontrino);
-      patch.scontrino = null;
-    }
-    caricaFoto(edit.id, fotoSalvata);
+    // Allegati tolti: si cancellano; nuovi: si caricano dopo, in sottofondo.
+    const spesaId = edit.id;
+    campi730.salvaAllegati(spesaId, (allegati) => updateTransaction(spesaId, { allegati }));
     if (ripeti && !avevaRicorrenza) {
       const nuovoId = uid();
       update((s) => ({
@@ -538,10 +503,9 @@ export function AddExpenseModal({
       categoria,
       data,
       nota: nota.trim(),
-      detrazione,
-      tracciabile: detrazione ? tracciabile : null,
+      ...campi730.valori,
     });
-    caricaFoto(nuovaId, null);
+    campi730.salvaAllegati(nuovaId, (allegati) => updateTransaction(nuovaId, { allegati }));
     if (ripeti) {
       update((s) => ({
         ...s,
@@ -1010,19 +974,8 @@ export function AddExpenseModal({
             <Campi730
               descrizione={nota}
               nomeCategoria={state.categorie.find((c) => c.id === categoria)?.nome ?? ""}
-              detrazione={detrazione}
-              onDetrazione={(id) => {
-                setDetrazione(id);
-                if (id) setTracciabile(true);
-              }}
-              tracciabile={tracciabile}
-              onTracciabile={setTracciabile}
-              fotoNuova={fotoNuova}
-              onFotoNuova={setFotoNuova}
-              fotoSalvata={fotoSalvata}
-              onTogliFotoSalvata={() => setFotoSalvata(null)}
-              puoCaricare={Boolean(account)}
-              nomeFile={nomeFileScontrino(data, nota)}
+              data={data}
+              {...campi730.props}
             />
 
             {/*

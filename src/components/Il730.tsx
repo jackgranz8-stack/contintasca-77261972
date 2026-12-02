@@ -3,6 +3,7 @@ import {
   ChevronDown,
   ExternalLink,
   FileDown,
+  FileText,
   Image as ImageIcon,
   TriangleAlert,
 } from "lucide-react";
@@ -15,7 +16,9 @@ import {
   VERIFICATA_IL_730,
   riepilogo730,
 } from "@/lib/detrazioni730";
-import { linkScontrini } from "@/lib/scontrini";
+import { eImmagine, estensione, linkScontrini, nomeFileScontrino } from "@/lib/scontrini";
+import type { Transaction } from "@/lib/types";
+import { VisoreAllegati, type VoceAllegato } from "./VisoreAllegati";
 import { export730 } from "@/lib/excel";
 
 const meseAnno = (iso: string) =>
@@ -42,7 +45,7 @@ export function Il730() {
   const conFoto = useMemo(
     () =>
       state.transazioni
-        .filter((t) => t.scontrino && t.data.startsWith(`${anno}-`))
+        .filter((t) => t.allegati?.length && t.data.startsWith(`${anno}-`))
         .sort((a, b) => (a.data < b.data ? 1 : -1)),
     [state.transazioni, anno],
   );
@@ -50,7 +53,7 @@ export function Il730() {
   useEffect(() => {
     if (!account || conFoto.length === 0) return;
     let attivo = true;
-    void linkScontrini(conFoto.map((t) => t.scontrino!)).then((m) => {
+    void linkScontrini(conFoto.flatMap((t) => t.allegati ?? [])).then((m) => {
       if (attivo) setLink(m);
     });
     return () => {
@@ -59,6 +62,24 @@ export function Il730() {
   }, [account, conFoto]);
 
   const nomeCategoria = (id: string) => state.categorie.find((c) => c.id === id)?.nome ?? "";
+
+  // Visore degli allegati di una spesa (scarica foto e PDF).
+  const [aperti, setAperti] = useState<VoceAllegato[] | null>(null);
+  const apri = (t: Transaction) => {
+    const lista = t.allegati ?? [];
+    setAperti(
+      lista.map((p, n) => ({
+        url: link[p] ?? null,
+        immagine: eImmagine(p),
+        nome: nomeFileScontrino(
+          t.data,
+          t.nota,
+          estensione(p),
+          lista.length > 1 ? n + 1 : undefined,
+        ),
+      })),
+    );
+  };
 
   return (
     <div className="space-y-4">
@@ -151,17 +172,16 @@ export function Il730() {
                               </span>
                             )}
                           </span>
-                          {t.scontrino && link[t.scontrino] && (
-                            <a
-                              href={link[t.scontrino]}
-                              target="_blank"
-                              rel="noreferrer"
-                              aria-label="Apri lo scontrino"
+                          {t.allegati?.length ? (
+                            <button
+                              type="button"
+                              onClick={() => apri(t)}
+                              aria-label="Vedi gli allegati"
                               className="text-primary"
                             >
                               <ImageIcon size={14} />
-                            </a>
-                          )}
+                            </button>
+                          ) : null}
                           <span className="font-medium">{eur(t.importo)}</span>
                         </li>
                       ))}
@@ -199,46 +219,56 @@ export function Il730() {
 
       <section>
         <h3 className="mb-2 px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          Archivio scontrini {anno}
+          Archivio scontrini e fatture {anno}
         </h3>
         {!account ? (
           <p className="text-xs text-muted-foreground">
-            Per salvare le foto degli scontrini serve l'accesso con account.
+            Per salvare foto e file serve l'accesso con account.
           </p>
         ) : conFoto.length === 0 ? (
           <p className="text-xs text-muted-foreground">
-            Nessuna foto. Aggiungila dal foglio della spesa con «Aggiungi foto».
+            Nessun allegato. Aggiungili dal foglio della spesa con la fotocamera.
           </p>
         ) : (
           <div className="grid grid-cols-3 gap-2 desk:grid-cols-4">
-            {conFoto.map((t) => (
-              <a
-                key={t.id}
-                href={link[t.scontrino!]}
-                target="_blank"
-                rel="noreferrer"
-                className="overflow-hidden rounded-xl border border-border bg-surface"
-              >
-                {link[t.scontrino!] ? (
-                  <img
-                    src={link[t.scontrino!]}
-                    alt={`Scontrino ${t.nota}`}
-                    loading="lazy"
-                    className="aspect-square w-full object-cover"
-                  />
-                ) : (
-                  <span className="flex aspect-square items-center justify-center text-muted-foreground">
-                    <ImageIcon size={18} />
+            {conFoto.map((t) => {
+              const primo = t.allegati![0]!;
+              const anteprima = eImmagine(primo) ? link[primo] : undefined;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => apri(t)}
+                  className="relative overflow-hidden rounded-xl border border-border bg-surface text-left"
+                >
+                  {anteprima ? (
+                    <img
+                      src={anteprima}
+                      alt={`Allegato ${t.nota}`}
+                      loading="lazy"
+                      className="aspect-square w-full object-cover"
+                    />
+                  ) : (
+                    <span className="flex aspect-square items-center justify-center text-muted-foreground">
+                      {eImmagine(primo) ? <ImageIcon size={18} /> : <FileText size={18} />}
+                    </span>
+                  )}
+                  {t.allegati!.length > 1 && (
+                    <span className="absolute top-1.5 right-1.5 rounded-full bg-black/60 px-1.5 text-[10px] text-white">
+                      {t.allegati!.length}
+                    </span>
+                  )}
+                  <span className="block truncate px-2 py-1 text-[10px]">
+                    {formatDay(t.data)} · {eur(t.importo)}
                   </span>
-                )}
-                <span className="block truncate px-2 py-1 text-[10px]">
-                  {formatDay(t.data)} · {eur(t.importo)}
-                </span>
-              </a>
-            ))}
+                </button>
+              );
+            })}
           </div>
         )}
       </section>
+
+      {aperti && <VisoreAllegati voci={aperti} onChiudi={() => setAperti(null)} />}
 
       <div className="space-y-1.5 text-[11px] text-muted-foreground">
         <p>

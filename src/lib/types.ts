@@ -19,8 +19,8 @@ export type Transaction = {
   detrazione?: string | null;
   /** Pagata con carta, bancomat o bonifico (serve per quasi tutte le detrazioni). */
   tracciabile?: boolean | null;
-  /** Percorso della foto dello scontrino nell'archivio privato. */
-  scontrino?: string | null;
+  /** Foto e file allegati (scontrini, fatture), percorsi nell'archivio privato. */
+  allegati?: string[];
 };
 
 /**
@@ -80,8 +80,8 @@ export type Recurring = {
   /** Voce del 730: passa alle spese che la ricorrente registra. */
   detrazione?: string | null;
   tracciabile?: boolean | null;
-  /** Foto collegata alla ricorrente (contratto, fattura...). */
-  scontrino?: string | null;
+  /** Foto e file collegati alla ricorrente (contratto, fattura...). */
+  allegati?: string[];
 };
 
 export type Housing = "affitto" | "mutuo" | "proprieta" | "famiglia";

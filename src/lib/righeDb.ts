@@ -30,6 +30,8 @@ export type TransactionRow = {
   deduction?: string | null;
   traceable?: boolean | null;
   receipt_path?: string | null;
+  /** Colonna aggiunta con 20261202190000_allegati_multipli.sql. */
+  attachments?: string[] | null;
 };
 
 export type ScadenzaRow = {
@@ -64,6 +66,7 @@ export type RecurringRow = {
   deduction?: string | null;
   traceable?: boolean | null;
   receipt_path?: string | null;
+  attachments?: string[] | null;
 };
 
 export type ProfileRow = {
@@ -115,8 +118,19 @@ export function toTransaction(r: TransactionRow): Transaction {
     scadenzaId: r.scadenza_id ?? null,
     detrazione: r.deduction ?? null,
     tracciabile: r.traceable ?? null,
-    scontrino: r.receipt_path ?? null,
+    ...allegatiDa(r),
   };
+}
+
+/**
+ * Allegati di una riga: la lista nuova o, per le righe vecchie, la foto
+ * singola. Il campo c'è solo se ci sono allegati.
+ */
+function allegatiDa(r: { attachments?: string[] | null; receipt_path?: string | null }): {
+  allegati?: string[];
+} {
+  if (r.attachments && r.attachments.length) return { allegati: r.attachments };
+  return r.receipt_path ? { allegati: [r.receipt_path] } : {};
 }
 
 export function toScadenza(r: ScadenzaRow): Scadenza {
@@ -166,7 +180,7 @@ export function toRecurring(r: RecurringRow): Recurring {
     ...(r.last_generated_month ? { ultimaGenerazione: r.last_generated_month } : {}),
     detrazione: r.deduction ?? null,
     tracciabile: r.traceable ?? null,
-    scontrino: r.receipt_path ?? null,
+    ...allegatiDa(r),
   };
 }
 
@@ -190,7 +204,8 @@ export const transactionPayload = (t: Transaction, userId: string) => ({
   scadenza_id: t.scadenzaId ?? null,
   deduction: t.detrazione ?? null,
   traceable: t.tracciabile ?? null,
-  receipt_path: t.scontrino ?? null,
+  receipt_path: t.allegati?.[0] ?? null,
+  attachments: t.allegati ?? [],
 });
 
 export const recurringPayload = (r: Recurring, userId: string) => ({
@@ -211,5 +226,6 @@ export const recurringPayload = (r: Recurring, userId: string) => ({
   last_generated_month: r.ultimaData ? r.ultimaData.slice(0, 7) : (r.ultimaGenerazione ?? null),
   deduction: r.detrazione ?? null,
   traceable: r.tracciabile ?? null,
-  receipt_path: r.scontrino ?? null,
+  receipt_path: r.allegati?.[0] ?? null,
+  attachments: r.allegati ?? [],
 });
