@@ -1,0 +1,23 @@
+# Aggiornamenti automatici delle librerie (Dependabot).
+# Per non riempire GitHub di pull request:
+# - aggiornamenti normali: UNA sola pull request al mese, con tutto dentro;
+# - correzioni di sicurezza: anche loro raggruppate in una pull request.
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+      day: "monday"
+      time: "08:00"
+      timezone: "Europe/Rome"
+    open-pull-requests-limit: 3
+    groups:
+      librerie:
+        applies-to: version-updates
+        patterns: ["*"]
+      sicurezza:
+        applies-to: security-updates
+        patterns: ["*"]
+    commit-message:
+      prefix: "Librerie"
