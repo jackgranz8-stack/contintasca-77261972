@@ -5,6 +5,8 @@ import { useApp } from "@/lib/store";
 import { iconFor } from "@/lib/icons";
 import { eur, formatDay, todayISO } from "@/lib/format";
 import { etichettaRipetizione } from "@/lib/scadenze";
+import { dataInizioSettimanale, giornoRicorrenzaOggi } from "@/lib/ricorrenze";
+import { RecurrenceFields, type RegoleRicorrenza } from "./RecurrenceFields";
 import type { Scadenza } from "@/lib/types";
 import { BottomSheet } from "./BottomSheet";
 
@@ -383,6 +385,170 @@ export function PagaScadenzaModal({
           </button>
         </form>
       )}
+    </BottomSheet>
+  );
+}
+
+const regoleIniziali = (): RegoleRicorrenza => ({
+  cadenza: "mesi",
+  intervallo: 1,
+  giorno: giornoRicorrenzaOggi(),
+  giornoSettimana: new Date().getDay(),
+  fine: null,
+});
+
+/**
+ * NUOVA SPESA RICORRENTE (stessa logica che c'era in Budget, che su computer
+ * ora non mostra più le ricorrenti: stanno tutte in Scadenze).
+ */
+export function NuovaRicorrenteModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { state, addRecurring } = useApp();
+  const [nome, setNome] = useState("");
+  const [importo, setImporto] = useState("");
+  const [categoria, setCategoria] = useState("");
+  const [regole, setRegole] = useState<RegoleRicorrenza>(regoleIniziali);
+  const [errore, setErrore] = useState("");
+
+  useEffect(() => {
+    if (!open) return;
+    setNome("");
+    setImporto("");
+    setCategoria(state.categorie[0]?.id ?? "");
+    setRegole(regoleIniziali());
+    setErrore("");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  const crea = () => {
+    const imp = leggiImporto(importo);
+    if (!nome.trim()) return setErrore("Scrivi il nome della spesa");
+    if (!Number.isFinite(imp) || imp <= 0) return setErrore("Importo non valido");
+    if (!categoria) return setErrore("Scegli una categoria");
+    // Mesi: si parte da oggi; settimane: dal giorno scelto, mai nel passato
+    // (stessa regola di prima, vedi i commenti in routes/budget.tsx).
+    const inizio =
+      regole.cadenza === "settimane"
+        ? dataInizioSettimanale(todayISO(), regole.giornoSettimana)
+        : todayISO();
+    addRecurring({
+      nome: nome.trim(),
+      categoria,
+      importo: imp,
+      giorno: Math.min(28, Math.max(1, regole.giorno)),
+      attiva: true,
+      cadenza: regole.cadenza,
+      intervallo: regole.intervallo,
+      inizio,
+      fine: regole.fine,
+    });
+    toast.success("Spesa ricorrente creata");
+    onClose();
+  };
+
+  return (
+    <BottomSheet open={open} onClose={onClose}>
+      <form
+        className="space-y-4 px-5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          crea();
+        }}
+      >
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-base font-semibold">Nuova spesa ricorrente</h2>
+            <p className="text-xs text-muted-foreground">
+              Si registra da sola a ogni scadenza: affitto, abbonamenti, rate…
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Chiudi"
+            className="flex h-8 w-8 items-center justify-center rounded-full bg-surface-2 text-muted-foreground"
+          >
+            <X size={16} />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-[minmax(0,1fr)_140px] gap-3">
+          <div>
+            <label className={etichettaCls} htmlFor="ri-nome">
+              Nome
+            </label>
+            <input
+              id="ri-nome"
+              autoFocus
+              value={nome}
+              onChange={(e) => {
+                setNome(e.target.value);
+                setErrore("");
+              }}
+              placeholder="Affitto, Netflix, palestra…"
+              className={campoCls}
+            />
+          </div>
+          <div>
+            <label className={etichettaCls} htmlFor="ri-importo">
+              Importo
+            </label>
+            <div className="relative">
+              <input
+                id="ri-importo"
+                inputMode="decimal"
+                value={importo}
+                onChange={(e) => {
+                  setImporto(e.target.value);
+                  setErrore("");
+                }}
+                placeholder="0"
+                className={`${campoCls} pr-8`}
+              />
+              <span className="absolute top-1/2 right-3 -translate-y-1/2 text-sm text-muted-foreground">
+                €
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <span className={etichettaCls}>Categoria</span>
+          <div className="flex flex-wrap gap-2">
+            {state.categorie.map((c) => {
+              const Icon = iconFor(c.icona);
+              const attiva = c.id === categoria;
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => {
+                    setCategoria(c.id);
+                    setErrore("");
+                  }}
+                  className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs ${
+                    attiva ? "border-transparent" : "border-border text-muted-foreground"
+                  }`}
+                  style={attiva ? { backgroundColor: `${c.colore}26`, color: c.colore } : undefined}
+                >
+                  <Icon size={13} />
+                  {c.nome}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <RecurrenceFields value={regole} onChange={setRegole} />
+
+        {errore && <p className="text-xs text-danger">{errore}</p>}
+
+        <button
+          type="submit"
+          className="lime-fill flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm font-semibold"
+        >
+          <Check size={16} /> Crea ricorrente
+        </button>
+      </form>
     </BottomSheet>
   );
 }

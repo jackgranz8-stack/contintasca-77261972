@@ -819,9 +819,7 @@ function StoricoPage() {
               {esportaBtn}
             </div>
             {grafico}
-            {prossime.length > 0 && (
-              <div className="desk:col-span-2 deskwide:col-span-1">{prossimeBox}</div>
-            )}
+            {/* Le prossime spese su computer stanno nella sezione Scadenze. */}
           </aside>
           <div className="min-w-0 space-y-4 deskwide:col-start-1 deskwide:row-start-1">
             {ricercaDesk}

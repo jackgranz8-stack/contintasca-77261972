@@ -4,14 +4,18 @@ import {
   dateTra,
   etichettaDistanza,
   etichettaRipetizione,
+  eventiTra,
   fondoMensile,
+  prossimiEventi,
+  raggruppaEventi,
+  totaleEventi,
   occorrenzeTra,
   raggruppa,
   scadute,
   segnaPagata,
   totaleProssimiGiorni,
 } from "./scadenze";
-import { initialState, type AppState, type Scadenza } from "./types";
+import { initialState, type AppState, type Recurring, type Scadenza } from "./types";
 
 const sc = (over: Partial<Scadenza> = {}): Scadenza => ({
   id: "s1",
@@ -163,5 +167,95 @@ describe("etichette", () => {
     expect(etichettaDistanza("2026-12-16", OGGI)).toBe("tra 14 giorni");
     expect(etichettaDistanza("2026-12-01", OGGI)).toBe("scaduta ieri");
     expect(etichettaDistanza("2026-11-15", OGGI)).toBe("scaduta da 17 giorni");
+  });
+});
+
+describe("eventi: scadenze + ricorrenti + programmate", () => {
+  const ric: Recurring = {
+    id: "r1",
+    nome: "Affitto",
+    categoria: "casa",
+    importo: 500,
+    giorno: 5,
+    attiva: true,
+    cadenza: "mesi",
+    intervallo: 1,
+    inizio: "2026-01-05",
+    fine: null,
+  };
+  const categorie = [
+    { id: "casa", nome: "Casa", icona: "home", colore: "#fff", budget: 0 },
+    { id: "auto", nome: "Auto", icona: "car", colore: "#fff", budget: 0 },
+  ];
+  const stato: AppState = {
+    ...initialState(),
+    categorie,
+    ricorrenti: [ric, { ...ric, id: "r2", nome: "In pausa", attiva: false }],
+    scadenze: [sc()],
+    transazioni: [
+      { id: "t1", importo: 30, categoria: "auto", data: "2026-12-20", nota: "Gomme" },
+      { id: "t2", importo: 10, categoria: "auto", data: "2026-11-30", nota: "Passata" },
+      {
+        id: "t3",
+        importo: 500,
+        categoria: "casa",
+        data: "2026-11-05",
+        nota: "Affitto",
+        ricorrenteId: "r1",
+      },
+    ],
+  };
+
+  it("eventiTra: dicembre", () => {
+    const ev = eventiTra(stato, "2026-11-01", "2026-12-31", OGGI);
+    // L'affitto di novembre è già una spesa vera (t3): conta solo quello di dicembre.
+    expect(ev.map((e) => [e.tipo, e.data, e.nome])).toEqual([
+      ["ricorrente", "2026-12-05", "Affitto"],
+      ["scadenza", "2026-12-16", "Bollo auto"],
+      ["programmata", "2026-12-20", "Gomme"],
+    ]);
+  });
+
+  it("eventiTra: le ricorrenti compaiono nei mesi futuri, quelle in pausa no", () => {
+    const ev = eventiTra(stato, "2027-01-01", "2027-01-31", OGGI);
+    expect(ev.map((e) => [e.tipo, e.nome])).toEqual([["ricorrente", "Affitto"]]);
+  });
+
+  it("prossimiEventi: una voce per cosa", () => {
+    const ev = prossimiEventi(stato, OGGI);
+    expect(ev.map((e) => [e.tipo, e.data])).toEqual([
+      ["ricorrente", "2026-12-05"],
+      ["scadenza", "2026-12-16"],
+      ["programmata", "2026-12-20"],
+    ]);
+  });
+
+  it("totale dei prossimi 30 giorni con tutti i tipi", () => {
+    // 2/12 → 31/12: affitto 500 + bollo 180 + gomme 30.
+    expect(totaleEventi(stato, 30, OGGI)).toEqual({ totale: 710, numero: 3 });
+  });
+
+  it("raggruppaEventi", () => {
+    const g = raggruppaEventi(prossimiEventi(stato, OGGI), OGGI);
+    expect(g.map((x) => [x.chiave, x.voci.length])).toEqual([["mese", 3]]);
+  });
+
+  it("prossimiEventi salta le date di una ricorrente già registrate", () => {
+    const conRegistrata: AppState = {
+      ...stato,
+      transazioni: [
+        ...stato.transazioni,
+        {
+          id: "t4",
+          importo: 500,
+          categoria: "casa",
+          data: "2026-12-05",
+          nota: "Affitto",
+          ricorrenteId: "r1",
+        },
+      ],
+    };
+    const r = prossimiEventi(conRegistrata, OGGI).filter((e) => e.tipo === "ricorrente");
+    expect(r.map((e) => e.data)).toEqual(["2027-01-05"]);
   });
 });

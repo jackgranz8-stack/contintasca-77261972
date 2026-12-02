@@ -1,6 +1,12 @@
 import { spostaGiorni, todayISO, uid } from "./format";
-import { fromISO, toISO } from "./ricorrenze";
-import type { AppState, Scadenza, Transaction } from "./types";
+import {
+  fromISO,
+  giornoDopo,
+  occorrenzeTra as occorrenzeRicorrente,
+  prossimaOccorrenza,
+  toISO,
+} from "./ricorrenze";
+import type { AppState, Recurring, Scadenza, Transaction } from "./types";
 
 /*
  * SCADENZE: LA LOGICA
@@ -188,4 +194,155 @@ export function segnaPagata(
     transazioni: [...state.transazioni, spesa],
     scadenze: scadenzeDi(state).map((x) => (x.id === id ? aggiornata : x)),
   };
+}
+
+/* ---------------------------------------------------------------------- */
+/*  TUTTO CIÒ CHE ARRIVA: scadenze + spese ricorrenti + spese programmate  */
+/* ---------------------------------------------------------------------- */
+
+/*
+ * La sezione Scadenze raccoglie in un posto solo le tre cose "in arrivo":
+ * - SCADENZE: si segnano pagate a mano (vedi sopra);
+ * - RICORRENTI: si registrano da sole alla data (lib/ricorrenze.ts). Qui
+ *   contano solo le date future: quelle fino a oggi sono già spese vere;
+ * - PROGRAMMATE: spese inserite a mano con una data futura.
+ * Un "evento" è una singola data di una di queste tre.
+ */
+export type TipoEvento = "scadenza" | "ricorrente" | "programmata";
+
+export type Evento = {
+  /** Chiave unica per le liste React. */
+  chiave: string;
+  tipo: TipoEvento;
+  data: string;
+  nome: string;
+  importo: number;
+  categoria: string;
+  /** Solo per le scadenze: vero se è la prossima data (quella che si paga). */
+  prossima: boolean;
+  scadenza?: Scadenza;
+  ricorrente?: Recurring;
+  transazione?: Transaction;
+};
+
+const perData = (a: Evento, b: Evento) =>
+  a.data < b.data ? -1 : a.data > b.data ? 1 : a.nome.localeCompare(b.nome, "it");
+
+const daScadenza = (s: Scadenza, data: string): Evento => ({
+  chiave: `sc:${s.id}:${data}`,
+  tipo: "scadenza",
+  data,
+  nome: s.nome,
+  importo: s.importo,
+  categoria: s.categoria,
+  prossima: data === s.data,
+  scadenza: s,
+});
+
+const daRicorrente = (r: Recurring, data: string): Evento => ({
+  chiave: `ric:${r.id}:${data}`,
+  tipo: "ricorrente",
+  data,
+  nome: r.nome,
+  importo: r.importo,
+  categoria: r.categoria,
+  prossima: false,
+  ricorrente: r,
+});
+
+const daProgrammata = (t: Transaction): Evento => ({
+  chiave: `tx:${t.id}`,
+  tipo: "programmata",
+  data: t.data,
+  nome: t.nota || "Spesa programmata",
+  importo: t.importo,
+  categoria: t.categoria,
+  prossima: false,
+  transazione: t,
+});
+
+/** Ricorrenti che contano: attive e con una categoria ancora esistente. */
+const ricorrentiValide = (state: AppState) =>
+  state.ricorrenti.filter((r) => r.attiva && state.categorie.some((c) => c.id === r.categoria));
+
+/**
+ * Tutti gli eventi fra "da" e "a" (compresi), ripetizioni incluse: per il
+ * calendario e per i totali. Le ricorrenti partono da domani e saltano le
+ * date già registrate come spesa.
+ */
+export function eventiTra(state: AppState, da: string, a: string, oggi = todayISO()): Evento[] {
+  const out: Evento[] = occorrenzeTra(attive(state), da, a).map((o) =>
+    daScadenza(o.scadenza, o.data),
+  );
+  const daRic = da > oggi ? da : giornoDopo(oggi);
+  for (const r of ricorrentiValide(state)) {
+    for (const data of occorrenzeRicorrente(r, daRic, a)) {
+      const giaRegistrata = state.transazioni.some(
+        (t) => t.ricorrenteId === r.id && t.data === data,
+      );
+      if (!giaRegistrata) out.push(daRicorrente(r, data));
+    }
+  }
+  for (const t of state.transazioni) {
+    if (t.data > oggi && t.data >= da && t.data <= a) out.push(daProgrammata(t));
+  }
+  return out.sort(perData);
+}
+
+/**
+ * Per la LISTA: ogni cosa una volta sola, alla sua prossima data.
+ * Scadenze (anche quelle scadute), prossima volta di ogni ricorrente attiva,
+ * tutte le spese programmate.
+ */
+export function prossimiEventi(state: AppState, oggi = todayISO()): Evento[] {
+  const out: Evento[] = attive(state).map((s) => daScadenza(s, s.data));
+  for (const r of ricorrentiValide(state)) {
+    // La prima data futura non ancora registrata come spesa.
+    let data = prossimaOccorrenza(r, oggi);
+    for (let i = 0; data && i < 24; i++) {
+      const d = data;
+      if (!state.transazioni.some((t) => t.ricorrenteId === r.id && t.data === d)) break;
+      data = prossimaOccorrenza(r, d);
+    }
+    if (data) out.push(daRicorrente(r, data));
+  }
+  for (const t of state.transazioni) if (t.data > oggi) out.push(daProgrammata(t));
+  return out.sort(perData);
+}
+
+/** Totale e numero degli eventi dei prossimi N giorni (oggi compreso). */
+export function totaleEventi(state: AppState, giorni = 30, oggi = todayISO()) {
+  const ev = eventiTra(state, oggi, spostaGiorni(oggi, giorni - 1), oggi);
+  return { totale: ev.reduce((a, e) => a + e.importo, 0), numero: ev.length };
+}
+
+export type GruppoEventi = {
+  chiave: "scadute" | "mese" | "tre-mesi" | "dopo";
+  titolo: string;
+  voci: Evento[];
+};
+
+/** Come raggruppa(), ma per gli eventi di tutti e tre i tipi. */
+export function raggruppaEventi(eventi: Evento[], oggi = todayISO()): GruppoEventi[] {
+  const o = fromISO(oggi);
+  const fineMese = toISO(new Date(o.getFullYear(), o.getMonth() + 1, 0));
+  const treMesi = aggiungiMesi(oggi, 3);
+  const gruppi: GruppoEventi[] = [
+    { chiave: "scadute", titolo: "Scadute", voci: [] },
+    { chiave: "mese", titolo: "Questo mese", voci: [] },
+    { chiave: "tre-mesi", titolo: "Prossimi 3 mesi", voci: [] },
+    { chiave: "dopo", titolo: "Più avanti", voci: [] },
+  ];
+  for (const e of [...eventi].sort(perData)) {
+    const g =
+      e.data < oggi
+        ? gruppi[0]
+        : e.data <= fineMese
+          ? gruppi[1]
+          : e.data <= treMesi
+            ? gruppi[2]
+            : gruppi[3];
+    g?.voci.push(e);
+  }
+  return gruppi.filter((g) => g.voci.length > 0);
 }
