@@ -55,7 +55,7 @@ export const Route = createFileRoute("/scadenze")({
       { title: "Scadenze e spese in arrivo — Conti in Tasca" },
       {
         name: "description",
-        content: "Scadenze, spese ricorrenti e spese programmate in un unico calendario.",
+        content: "Scadenze, spese ricorrenti e spese future in un unico calendario.",
       },
     ],
   }),
@@ -85,7 +85,7 @@ const giornoEsteso = (iso: string) => {
 const TIPI: Record<TipoEvento, { etichetta: string; plurale: string }> = {
   scadenza: { etichetta: "Scadenza", plurale: "Scadenze" },
   ricorrente: { etichetta: "Ricorrente", plurale: "Ricorrenti" },
-  programmata: { etichetta: "Programmata", plurale: "Programmate" },
+  programmata: { etichetta: "Spesa futura", plurale: "Spese future" },
 };
 
 /** Cosa sta per essere eliminato (una delle tre cose). */
@@ -296,7 +296,7 @@ function ScadenzePage() {
         <p className="text-[11px] text-muted-foreground">
           {prossimi.numero === 0
             ? "Niente in arrivo"
-            : `${prossimi.numero} ${prossimi.numero === 1 ? "spesa" : "spese"} fra scadenze, ricorrenti e programmate`}
+            : `${prossimi.numero} ${prossimi.numero === 1 ? "spesa" : "spese"} fra scadenze, ricorrenti e spese future`}
         </p>
       </div>
       <div className="card-surface p-5">
@@ -613,7 +613,7 @@ function ScadenzePage() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Scadenze</h1>
           <p className="text-xs text-muted-foreground">
-            Scadenze, spese ricorrenti e spese programmate: tutto ciò che deve ancora arrivare.
+            Scadenze, spese ricorrenti e spese future: tutto ciò che deve ancora arrivare.
           </p>
         </div>
         <div
@@ -653,7 +653,7 @@ function ScadenzePage() {
           type="button"
           onClick={() => setNuovo({ tipo: "spesa", data: null })}
           aria-label="Nuova spesa"
-          title="Nuova spesa (poi scegli: spesa, programmata, ricorrente o scadenza)"
+          title="Nuova spesa (poi scegli: spesa, ricorrente o scadenza)"
           className="lime-fill flex h-9 w-9 items-center justify-center rounded-xl"
         >
           <Plus size={20} strokeWidth={2.6} />
@@ -716,7 +716,7 @@ function ScadenzePage() {
           daEliminare?.tipo === "ricorrente"
             ? "Eliminare la spesa ricorrente?"
             : daEliminare?.tipo === "programmata"
-              ? "Eliminare la spesa programmata?"
+              ? "Eliminare la spesa?"
               : "Eliminare la scadenza?"
         }
         description={

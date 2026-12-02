@@ -34,7 +34,7 @@ export function SideNav({ onAdd }: { onAdd: () => void }) {
       </div>
 
       {/* Il "+" verde, come al centro della barra del telefono: apre sempre lo
-          stesso foglio, dove si sceglie se è una spesa, una programmata, una
+          stesso foglio, dove si sceglie se è una spesa, una
           ricorrente o una scadenza. */}
       <button
         type="button"

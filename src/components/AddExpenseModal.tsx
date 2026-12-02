@@ -1,16 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { toast } from "sonner";
-import {
-  ArrowUp,
-  CalendarClock,
-  CalendarPlus,
-  Loader2,
-  Receipt,
-  Repeat,
-  Sparkles,
-  X,
-} from "lucide-react";
+import { ArrowUp, CalendarClock, Loader2, Receipt, Repeat, Sparkles, X } from "lucide-react";
 import { useApp } from "@/lib/store";
 import { iconFor } from "@/lib/icons";
 import { formatDay, spostaGiorni, todayISO, uid } from "@/lib/format";
@@ -69,16 +60,16 @@ const MARGINE_ALTO_CORPO = 6;
 const SUGGERIMENTI_MAX = 3;
 
 /**
- * I quattro tipi di inserimento. Spesa e Programmata usano questo foglio;
+ * I tipi di inserimento. La Spesa usa questo foglio (con una data futura
+ * resta una spesa normale, che compare fra le spese in arrivo e a calendario);
  * Ricorrente e Scadenza mostrano, dentro lo stesso foglio, i loro moduli
  * dedicati (components/ScadenzaModal.tsx). Si passa da uno all'altro con le
  * linguette in alto, portandosi dietro importo, descrizione e categoria.
  */
-export type TipoInserimento = "spesa" | "programmata" | "ricorrente" | "scadenza";
+export type TipoInserimento = "spesa" | "ricorrente" | "scadenza";
 
 const TIPI_INSERIMENTO: { id: TipoInserimento; label: string; icon: typeof Repeat }[] = [
   { id: "spesa", label: "Spesa", icon: Receipt },
-  { id: "programmata", label: "Programmata", icon: CalendarPlus },
   { id: "ricorrente", label: "Ricorrente", icon: Repeat },
   { id: "scadenza", label: "Scadenza", icon: CalendarClock },
 ];
@@ -228,9 +219,7 @@ export function AddExpenseModal({
     } else {
       setImporto("");
       setNota("");
-      setData(
-        dataIniziale ?? (tipoIniziale === "programmata" ? spostaGiorni(todayISO(), 1) : todayISO()),
-      );
+      setData(dataIniziale ?? todayISO());
       setCategoria(state.categorie[0]?.id ?? "");
       categoriaDecisa.current = false;
       setRipeti(false);
@@ -535,13 +524,7 @@ export function AddExpenseModal({
   // la trova, pensando che l'app non l'abbia salvata.
   const isFutura = data > todayISO();
 
-  /* Spesa con data futura = programmata, e viceversa: la linguetta segue la data. */
-  const cambiaData = (v: string) => {
-    setData(v);
-    if (edit || !v) return;
-    if (tipo === "spesa" && v > todayISO()) setTipo("programmata");
-    else if (tipo === "programmata" && v <= todayISO()) setTipo("spesa");
-  };
+  const cambiaData = (v: string) => setData(v);
 
   /*
    * SU COMPUTER: Ctrl+Invio (Cmd+Invio su Mac) salva da qualunque campo,
@@ -564,16 +547,13 @@ export function AddExpenseModal({
   }, [open, desk, confermaStop]);
 
   /*
-   * Cambio di tipo. Spesa e Programmata restano su questo foglio: cambia solo
-   * la data (futura per la programmata, oggi per la spesa se era futura).
-   * Ricorrente e Scadenza aprono il loro modulo con i valori già scritti.
+   * Cambio di tipo: Ricorrente e Scadenza aprono il loro modulo con i valori
+   * già scritti; tornando a Spesa si ritrova il foglio com'era.
    */
   const scegliTipo = (t: TipoInserimento) => {
     setTipo(t);
     setGiroTipo((n) => n + 1);
     setCampo(null);
-    if (t === "programmata" && data <= todayISO()) setData(spostaGiorni(todayISO(), 1));
-    if (t === "spesa" && data > todayISO()) setData(todayISO());
   };
   const moduloDedicato = !edit && (tipo === "ricorrente" || tipo === "scadenza");
   const valoriPerModulo = {
@@ -588,7 +568,7 @@ export function AddExpenseModal({
     <div
       role="tablist"
       aria-label="Tipo di spesa"
-      className="mb-3 grid shrink-0 grid-cols-4 gap-1 rounded-2xl bg-surface-2 p-1"
+      className="mb-3 grid shrink-0 grid-cols-3 gap-1 rounded-2xl bg-surface-2 p-1"
     >
       {TIPI_INSERIMENTO.map((t) => {
         const Icon = t.icon;
@@ -655,13 +635,7 @@ export function AddExpenseModal({
   return (
     <BottomSheet open={open} onClose={onClose} fullScreen>
       <div className="mb-2 flex shrink-0 items-center justify-between">
-        <h2 className="text-base font-semibold">
-          {edit
-            ? "Modifica spesa"
-            : tipo === "programmata"
-              ? "Nuova spesa programmata"
-              : "Nuova spesa"}
-        </h2>
+        <h2 className="text-base font-semibold">{edit ? "Modifica spesa" : "Nuova spesa"}</h2>
         <div className="flex items-center gap-2">
           {!edit && (
             <button
@@ -1016,7 +990,7 @@ export function AddExpenseModal({
             da={{ tipo: "transazione", id: edit.id }}
             onChiudi={onClose}
             onFatto={onTrasformata}
-            nota="Per farla diventare programmata, o di oggi, basta cambiarle la data."
+            nota="Per spostarla nel futuro (o riportarla a oggi) basta cambiarle la data."
           />
         </div>
       )}

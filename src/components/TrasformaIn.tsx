@@ -16,7 +16,7 @@ const VOCI: Record<Destinazione, { titolo: string; spiega: string; icon: typeof 
     icon: Repeat,
   },
   programmata: {
-    titolo: "Programmata",
+    titolo: "Spesa singola",
     spiega: "una volta sola, alla prossima data",
     icon: CalendarPlus,
   },
@@ -25,7 +25,7 @@ const VOCI: Record<Destinazione, { titolo: string; spiega: string; icon: typeof 
 const NOMI: Record<Destinazione, string> = {
   scadenza: "scadenza",
   ricorrente: "spesa ricorrente",
-  programmata: "spesa programmata",
+  programmata: "spesa singola",
 };
 
 /**
