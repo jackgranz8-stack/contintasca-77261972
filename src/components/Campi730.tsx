@@ -1,17 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
-import { Camera, Check, FileText, Plus, TriangleAlert, X } from "lucide-react";
+import { Camera, X } from "lucide-react";
 import { VOCI_730, proponi730, voce730 } from "@/lib/detrazioni730";
 import { linkScontrini } from "@/lib/scontrini";
 
 /**
- * 730 E SCONTRINO, nel foglio della spesa.
+ * 730 E SCONTRINO, nel foglio della spesa: due chip, niente di più.
  *
- * - Se la descrizione (o la categoria) fa pensare a una spesa detraibile,
- *   propone la voce del 730: si aggiunge con un tocco, mai da sola.
- * - Con il segno 730 chiede se la spesa è stata pagata in modo tracciabile,
- *   perché quasi sempre è la condizione per detrarla.
- * - La foto dello scontrino si scatta o si sceglie dalla galleria; viene
- *   caricata quando si salva la spesa (serve l'accesso con account).
+ * - Chip "730": spenta di base. Se la descrizione fa pensare a una spesa
+ *   detraibile ha un puntino che lo suggerisce; un tocco la accende con la
+ *   voce proposta (o apre la scelta della voce). Accesa, un tocco apre i
+ *   dettagli: voce, pagamento in contanti, togli.
+ * - Chip con la fotocamera: scatta o sceglie la foto dello scontrino; con la
+ *   foto mostra la miniatura e una X per toglierla.
  */
 export function Campi730({
   descrizione,
@@ -39,8 +39,7 @@ export function Campi730({
   onTogliFotoSalvata: () => void;
   puoCaricare: boolean;
 }) {
-  const [scelta, setScelta] = useState(false);
-  const [scartata, setScartata] = useState<string | null>(null);
+  const [dettagli, setDettagli] = useState(false);
   const proposta = useMemo(
     () => proponi730(descrizione, nomeCategoria),
     [descrizione, nomeCategoria],
@@ -69,137 +68,65 @@ export function Campi730({
   }, [fotoNuova, fotoSalvata]);
 
   const haFoto = Boolean(fotoNuova || fotoSalvata);
+  const chip = "flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs";
+
+  const tocca730 = () => {
+    if (!voce && proposta) {
+      onDetrazione(proposta.id);
+      return;
+    }
+    setDettagli((v) => !v);
+  };
 
   return (
-    <div className="mb-3 space-y-2.5 rounded-2xl border border-border bg-surface px-4 py-3">
-      {/* ---------- segno 730 ---------- */}
-      {voce ? (
-        <div className="space-y-2">
-          <div className="flex items-center gap-2">
-            <FileText size={15} className="shrink-0 text-primary" />
-            <span className="flex-1 truncate text-sm">
-              Nel 730 · <span className="font-medium">{voce.titolo}</span>
+    <div className="mb-3">
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={tocca730}
+          aria-pressed={Boolean(voce)}
+          title={
+            voce
+              ? `Nel 730: ${voce.titolo}`
+              : proposta
+                ? `Può andare nel 730: ${proposta.titolo}`
+                : "Segna come detraibile nel 730"
+          }
+          className={`${chip} ${
+            voce
+              ? "border-primary bg-surface-2 font-semibold text-foreground"
+              : "border-border bg-surface text-muted-foreground"
+          }`}
+        >
+          730
+          {voce ? (
+            <span className="max-w-[9rem] truncate font-normal text-muted-foreground">
+              · {voce.titolo}
             </span>
-            <button
-              type="button"
-              onClick={() => {
-                onDetrazione(null);
-                setScartata(voce.id);
-              }}
-              aria-label="Togli dal 730"
-              className="rounded-full p-1 text-muted-foreground hover:bg-surface-2"
-            >
-              <X size={14} />
-            </button>
-          </div>
-          <label className="flex items-center gap-3 text-xs">
-            <span className="flex-1 text-muted-foreground">
-              Pagata con carta, bancomat o bonifico
-            </span>
-            <button
-              type="button"
-              onClick={() => onTracciabile(!tracciabile)}
-              aria-pressed={tracciabile}
-              className={`h-6 w-10 shrink-0 rounded-full p-0.5 transition-colors ${tracciabile ? "lime-fill" : "bg-surface-2"}`}
-            >
-              <span
-                className={`block h-5 w-5 rounded-full bg-background transition-transform ${tracciabile ? "translate-x-4" : ""}`}
-              />
-            </button>
-          </label>
-          {!tracciabile && (
-            <p className="flex gap-1.5 text-[11px] text-warn">
-              <TriangleAlert size={12} className="mt-0.5 shrink-0" />
-              {voce.tracciabilita === "eccezioni"
-                ? "In contanti vale solo per farmaci, dispositivi medici e strutture pubbliche o convenzionate."
-                : "Pagata in contanti non si può detrarre."}
-            </p>
-          )}
-          {voce.condizione && (
-            <p className="text-[11px] text-muted-foreground">{voce.condizione}</p>
-          )}
-        </div>
-      ) : proposta && proposta.id !== scartata ? (
-        <div className="flex items-center gap-2">
-          <FileText size={15} className="shrink-0 text-primary" />
-          <span className="min-w-0 flex-1 text-sm">
-            Può andare nel 730: <span className="font-medium">{proposta.titolo}</span>
-            {proposta.condizione && (
-              <span className="block text-[11px] text-muted-foreground">{proposta.condizione}</span>
-            )}
-          </span>
-          <button
-            type="button"
-            onClick={() => onDetrazione(proposta.id)}
-            className="lime-fill shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold"
-          >
-            Aggiungi
-          </button>
-        </div>
-      ) : (
-        <div>
-          <button
-            type="button"
-            onClick={() => setScelta((v) => !v)}
-            aria-expanded={scelta}
-            className="flex w-full items-center gap-2 text-left text-sm text-muted-foreground"
-          >
-            <FileText size={15} className="shrink-0" />
-            <span className="flex-1">Detraibile nel 730?</span>
-            <Plus size={15} className={`transition-transform ${scelta ? "rotate-45" : ""}`} />
-          </button>
-          {scelta && (
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {VOCI_730.map((v) => (
-                <button
-                  key={v.id}
-                  type="button"
-                  onClick={() => {
-                    onDetrazione(v.id);
-                    setScelta(false);
-                  }}
-                  className="rounded-full border border-border px-2.5 py-1 text-[11px] text-muted-foreground hover:border-primary hover:text-foreground"
-                >
-                  {v.titolo}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* ---------- scontrino ---------- */}
-      <div className="flex items-center gap-3 border-t border-border pt-2.5">
-        {anteprima ? (
-          <a href={anteprima} target="_blank" rel="noreferrer" className="shrink-0">
-            <img
-              src={anteprima}
-              alt="Scontrino"
-              className="h-11 w-11 rounded-lg border border-border object-cover"
-            />
-          </a>
-        ) : (
-          <Camera size={15} className="shrink-0 text-muted-foreground" />
-        )}
-        <span className="min-w-0 flex-1 text-sm text-muted-foreground">
-          {haFoto ? (
-            <span className="flex items-center gap-1 text-foreground">
-              <Check size={13} className="text-primary" />
-              Scontrino {fotoNuova ? "pronto" : "salvato"}
-            </span>
-          ) : puoCaricare ? (
-            "Scontrino"
           ) : (
-            "Scontrino: serve l'accesso con account"
+            proposta && (
+              <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-label="suggerito" />
+            )
           )}
-        </span>
+        </button>
+
         {puoCaricare && (
-          <label className="shrink-0 cursor-pointer rounded-full border border-border px-3 py-1.5 text-xs hover:border-primary">
-            {haFoto ? "Cambia" : "Aggiungi foto"}
+          <label
+            className={`${chip} cursor-pointer text-muted-foreground ${
+              haFoto ? "border-primary bg-surface-2 pl-1" : "border-border bg-surface"
+            }`}
+            title={haFoto ? "Cambia la foto dello scontrino" : "Foto dello scontrino"}
+          >
+            {anteprima ? (
+              <img src={anteprima} alt="" className="h-6 w-6 rounded-full object-cover" />
+            ) : (
+              <Camera size={15} />
+            )}
             <input
               type="file"
               accept="image/*"
               className="hidden"
+              aria-label="Foto dello scontrino"
               onChange={(e) => {
                 const f = e.target.files?.[0] ?? null;
                 if (f) onFotoNuova(f);
@@ -212,13 +139,69 @@ export function Campi730({
           <button
             type="button"
             onClick={() => (fotoNuova ? onFotoNuova(null) : onTogliFotoSalvata())}
-            aria-label="Togli la foto"
-            className="shrink-0 rounded-full p-1 text-muted-foreground hover:bg-surface-2"
+            aria-label="Togli la foto dello scontrino"
+            className="-ml-1 rounded-full p-1 text-muted-foreground hover:bg-surface-2"
           >
-            <X size={14} />
+            <X size={13} />
           </button>
         )}
       </div>
+
+      {dettagli && (
+        <div className="mt-2 space-y-2 rounded-2xl border border-border bg-surface p-3">
+          <div className="flex flex-wrap gap-1.5">
+            {VOCI_730.map((v) => (
+              <button
+                key={v.id}
+                type="button"
+                onClick={() => {
+                  onDetrazione(v.id);
+                  if (!voce) setDettagli(false);
+                }}
+                className={`rounded-full border px-2.5 py-1 text-[11px] ${
+                  v.id === detrazione
+                    ? "border-primary bg-surface-2 text-foreground"
+                    : "border-border text-muted-foreground"
+                }`}
+              >
+                {v.titolo}
+              </button>
+            ))}
+          </div>
+          {voce && (
+            <div className="flex items-center gap-2 border-t border-border pt-2 text-[11px]">
+              <button
+                type="button"
+                onClick={() => onTracciabile(!tracciabile)}
+                aria-pressed={!tracciabile}
+                className={`rounded-full border px-2.5 py-1 ${
+                  !tracciabile
+                    ? "border-warn bg-warn/10 text-warn"
+                    : "border-border text-muted-foreground"
+                }`}
+              >
+                Pagata in contanti
+              </button>
+              <span className="min-w-0 flex-1 text-muted-foreground">
+                {!tracciabile &&
+                  (voce.tracciabilita === "eccezioni"
+                    ? "Vale solo per farmaci e strutture pubbliche"
+                    : "Così non è detraibile")}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  onDetrazione(null);
+                  setDettagli(false);
+                }}
+                className="text-muted-foreground underline"
+              >
+                Togli
+              </button>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
