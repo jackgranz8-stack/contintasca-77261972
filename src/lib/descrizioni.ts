@@ -1,4 +1,4 @@
-import type { Transaction } from "./types";
+import type { AppState, Transaction } from "./types";
 
 /**
  * SUGGERIMENTI SULLE DESCRIZIONI GIÀ USATE
@@ -207,4 +207,35 @@ export function categoriaPerDescrizione(
     if (!migliore || t.data > migliore.data) migliore = t;
   }
   return migliore ? migliore.categoria : null;
+}
+
+/**
+ * TUTTE LE DESCRIZIONI CONOSCIUTE: spese, spese ricorrenti e scadenze.
+ *
+ * Suggerimenti e categoria automatica imparano dallo storico delle spese; qui
+ * ci si aggiungono i nomi delle ricorrenti e delle scadenze, come se fossero
+ * spese con quella descrizione e quella categoria. Così "Bollo auto" inserito
+ * come scadenza viene riconosciuto anche scrivendolo come spesa, e viceversa.
+ * La data serve solo a dare la precedenza ai nomi più recenti.
+ */
+export function fontiDescrizioni(
+  state: Pick<AppState, "transazioni" | "ricorrenti" | "scadenze">,
+): Transaction[] {
+  const extra: Transaction[] = [
+    ...state.ricorrenti.map((r) => ({
+      id: `ric:${r.id}`,
+      importo: r.importo,
+      categoria: r.categoria,
+      data: r.ultimaData ?? r.inizio,
+      nota: r.nome,
+    })),
+    ...(state.scadenze ?? []).map((x) => ({
+      id: `sc:${x.id}`,
+      importo: x.importo,
+      categoria: x.categoria,
+      data: x.data,
+      nota: x.nome,
+    })),
+  ];
+  return extra.length ? [...state.transazioni, ...extra] : state.transazioni;
 }
