@@ -12,6 +12,7 @@ import {
 } from "@/lib/scontrini";
 import { useApp } from "@/lib/store";
 import { SceltaAllegato } from "./SceltaAllegato";
+import { ChiudiX } from "./Chiudi";
 import { VisoreAllegati, type VoceAllegato } from "./VisoreAllegati";
 
 type PropsAllegati = {
@@ -191,24 +192,27 @@ export function Campi730({
 
       {dettagli && (
         <div className="mt-2 space-y-2 rounded-2xl border border-border bg-surface p-3">
-          <div className="flex flex-wrap gap-1.5">
-            {VOCI_730.map((v) => (
-              <button
-                key={v.id}
-                type="button"
-                onClick={() => {
-                  p.onDetrazione(v.id);
-                  if (!voce) setDettagli(false);
-                }}
-                className={`rounded-full border px-2.5 py-1 text-[11px] ${
-                  v.id === p.detrazione
-                    ? "border-primary bg-surface-2 text-foreground"
-                    : "border-border text-muted-foreground"
-                }`}
-              >
-                {v.titolo}
-              </button>
-            ))}
+          <div className="flex items-start gap-2">
+            <div className="flex flex-1 flex-wrap gap-1.5">
+              {VOCI_730.map((v) => (
+                <button
+                  key={v.id}
+                  type="button"
+                  onClick={() => {
+                    p.onDetrazione(v.id);
+                    if (!voce) setDettagli(false);
+                  }}
+                  className={`rounded-full border px-2.5 py-1 text-[11px] ${
+                    v.id === p.detrazione
+                      ? "border-primary bg-surface-2 text-foreground"
+                      : "border-border text-muted-foreground"
+                  }`}
+                >
+                  {v.titolo}
+                </button>
+              ))}
+            </div>
+            <ChiudiX piccola onClick={() => setDettagli(false)} />
           </div>
           {voce && (
             <div className="flex items-center gap-2 border-t border-border pt-2 text-[11px]">

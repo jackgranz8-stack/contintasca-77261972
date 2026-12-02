@@ -11,6 +11,7 @@ import type { Scadenza } from "@/lib/types";
 import { BottomSheet } from "./BottomSheet";
 import { useCategoriaAutomatica } from "@/hooks/use-categoria-automatica";
 import { TrasformaIn } from "./TrasformaIn";
+import { ChiudiX } from "./Chiudi";
 import { Campi730, useCampi730 } from "./Campi730";
 import { SuggerimentoLegge } from "./SuggerimentoLegge";
 import { regolaPerNome, type RegolaDiLegge } from "@/lib/scadenzeDiLegge";
@@ -620,11 +621,14 @@ function ModuloPagamento({
         conferma();
       }}
     >
-      <div>
-        <h2 className="text-base font-semibold">Segna come pagata</h2>
-        <p className="mt-1 text-xs text-muted-foreground">
-          {s.nome} · scadeva il {formatDay(s.data)} · previsti {eur(s.importo)}
-        </p>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h2 className="text-base font-semibold">Segna come pagata</h2>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {s.nome} · scadeva il {formatDay(s.data)} · previsti {eur(s.importo)}
+          </p>
+        </div>
+        <ChiudiX onClick={onClose} />
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div>

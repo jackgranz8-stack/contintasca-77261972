@@ -28,6 +28,7 @@ import { HOUSING_OPTIONS, PALETTE } from "@/lib/types";
 import { exportTemplate, exportTransactions, parseImportFile } from "@/lib/excel";
 import { ConfirmPopup } from "./ConfirmPopup";
 import { BottomSheet } from "./BottomSheet";
+import { ChiudiX, IntestazioneFoglio } from "./Chiudi";
 import { Il730 } from "./Il730";
 import { riepilogo730 } from "@/lib/detrazioni730";
 import { SiriWidget } from "./SiriWidget";
@@ -602,7 +603,7 @@ export function ProfiloContenuto() {
       <BottomSheet open={foglio !== null} onClose={() => setFoglio(null)}>
         {foglio && (
           <div className="px-1 pb-2">
-            <h2 className="mb-4 text-base font-semibold">{titoli[foglio]}</h2>
+            <IntestazioneFoglio titolo={titoli[foglio]} onChiudi={() => setFoglio(null)} />
             {contenutoFoglio(foglio)}
           </div>
         )}
@@ -653,13 +654,14 @@ export function ProfiloContenuto() {
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-danger/15 text-danger">
               <TriangleAlert size={20} />
             </span>
-            <div>
+            <div className="min-w-0 flex-1">
               <h2 className="text-base font-semibold">Ultima conferma</h2>
               <p className="mt-1 text-xs text-muted-foreground">
                 Non si potrà tornare indietro. Per confermare scrivi{" "}
                 <span className="font-semibold text-foreground">{PAROLA_RESET}</span> qui sotto.
               </p>
             </div>
+            <ChiudiX onClick={() => setResetUltima(false)} />
           </div>
           <input
             autoFocus

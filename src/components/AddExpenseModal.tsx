@@ -22,6 +22,7 @@ import { ConfirmPopup } from "./ConfirmPopup";
 import { useIsDesktop } from "@/hooks/use-desktop";
 import { TrasformaIn } from "./TrasformaIn";
 import { Campi730, useCampi730 } from "./Campi730";
+import { ChiudiX } from "./Chiudi";
 import { RicorrenteForm, ScadenzaForm } from "./ScadenzaModal";
 import type { Rif } from "@/lib/trasforma";
 
@@ -774,15 +775,25 @@ export function AddExpenseModal({
                   )}
                 </button>
               </div>
-              <p
-                className={`mt-1.5 px-1 text-[11px] ${
-                  lettura.fase === "errore" ? "text-warn" : "text-muted-foreground"
-                }`}
-              >
-                {lettura.fase === "errore"
-                  ? lettura.testo
-                  : "Cosa, quanto e quando: “benzina 50 lunedì”, “2 caffè da 1,20”."}
-              </p>
+              <div className="mt-1.5 flex items-start gap-2 px-1">
+                <p
+                  className={`flex-1 text-[11px] ${
+                    lettura.fase === "errore" ? "text-warn" : "text-muted-foreground"
+                  }`}
+                >
+                  {lettura.fase === "errore"
+                    ? lettura.testo
+                    : "Cosa, quanto e quando: “benzina 50 lunedì”, “2 caffè da 1,20”."}
+                </p>
+                <ChiudiX
+                  piccola
+                  onClick={() => {
+                    setAParoleAperto(false);
+                    aParoleRef.current = false;
+                  }}
+                  etichetta="Chiudi «A parole»"
+                />
+              </div>
             </form>
           )}
 
