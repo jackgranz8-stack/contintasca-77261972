@@ -3,6 +3,8 @@ import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import {
   BellRing,
+  CalendarPlus,
+  Check,
   ChevronDown,
   ChevronRight,
   Download,
@@ -28,6 +30,13 @@ import { HOUSING_OPTIONS, PALETTE } from "@/lib/types";
 import { exportTemplate, exportTransactions, parseImportFile } from "@/lib/excel";
 import { ConfirmPopup } from "./ConfirmPopup";
 import { BottomSheet } from "./BottomSheet";
+import {
+  APP_CALENDARIO,
+  appInOrdine,
+  calendarioPreferito,
+  salvaCalendarioPreferito,
+  type AppCalendario,
+} from "@/lib/calendario";
 import { SiriWidget } from "./SiriWidget";
 import { ProfiloSituazione } from "./ProfiloSituazione";
 import { suggestBudgetsWithHistory } from "@/lib/budget-suggest";
@@ -42,7 +51,7 @@ import {
   type SendPushResult,
 } from "@/lib/push";
 
-type Foglio = "nome" | "situazione" | "ricalcolo" | "aspetto" | "excel" | "siri";
+type Foglio = "nome" | "situazione" | "ricalcolo" | "aspetto" | "calendario" | "excel" | "siri";
 
 /** La parola da scrivere per l'ultima conferma della reimpostazione. */
 const PAROLA_RESET = "CANCELLA";
@@ -137,6 +146,7 @@ export function ProfiloContenuto() {
   const [ricalcoloAperto, setRicalcoloAperto] = useState(false);
   /* Il foglio aperto (i dettagli di una riga), uno alla volta. */
   const [foglio, setFoglio] = useState<Foglio | null>(null);
+  const [calendario, setCalendario] = useState<AppCalendario | null>(() => calendarioPreferito());
   /* Tendina "Esci" in fondo, e dentro "Altro" con la reimpostazione. */
   const [esciAperto, setEsciAperto] = useState(false);
   const [altroAperto, setAltroAperto] = useState(false);
@@ -288,6 +298,7 @@ export function ProfiloContenuto() {
     situazione: "La tua situazione",
     ricalcolo: "Ricalcola budget",
     aspetto: "Aspetto",
+    calendario: "Calendario",
     excel: "Excel",
     siri: "Siri e widget",
   };
@@ -358,6 +369,13 @@ export function ProfiloContenuto() {
         etichetta="Aspetto"
         valore={temaAttuale}
         onClick={() => setFoglio("aspetto")}
+      />
+      <Riga
+        icon={CalendarPlus}
+        colore="#E57B6E"
+        etichetta="Calendario per le scadenze"
+        valore={APP_CALENDARIO.find((a) => a.id === calendario)?.nome ?? "Chiedi ogni volta"}
+        onClick={() => setFoglio("calendario")}
       />
       {account && pushSupported() && (
         <Riga
@@ -524,6 +542,36 @@ export function ProfiloContenuto() {
       );
     if (f === "situazione") return <ProfiloSituazione incorporato />;
     if (f === "siri") return <SiriWidget incorporato />;
+    if (f === "calendario")
+      return (
+        <div>
+          <p className="mb-4 text-xs text-muted-foreground">
+            Dove mettere una scadenza quando tocchi «Aggiungi al calendario». Vale per questo
+            dispositivo.
+          </p>
+          <div className="overflow-hidden rounded-2xl border border-border">
+            {[...appInOrdine(), { id: null, nome: "Chiedi ogni volta", nota: "" }].map((a) => (
+              <button
+                key={a.id ?? "chiedi"}
+                type="button"
+                onClick={() => {
+                  salvaCalendarioPreferito(a.id);
+                  setCalendario(a.id);
+                }}
+                className="flex w-full items-center gap-3 border-b border-border px-4 py-3 text-left last:border-b-0 hover:bg-surface-2"
+              >
+                <span className="flex-1">
+                  <span className="block text-sm">{a.nome}</span>
+                  {a.nota && (
+                    <span className="block text-[11px] text-muted-foreground">{a.nota}</span>
+                  )}
+                </span>
+                {calendario === a.id && <Check size={15} className="text-primary" />}
+              </button>
+            ))}
+          </div>
+        </div>
+      );
     if (f === "aspetto")
       return (
         <div className="grid grid-cols-3 gap-2">
