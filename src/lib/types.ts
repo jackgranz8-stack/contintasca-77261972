@@ -37,22 +37,6 @@ export type Scadenza = {
   nota: string;
   /** Una tantum già pagata: resta salvata ma esce dalle liste. */
   archiviata: boolean;
-  /**
-   * Copia dei dati messi nel calendario personale con "+ Calendario"
-   * (null o assente = mai aggiunta). Serve ad avvisare se la scadenza cambia.
-   */
-  calendario?: EventoCalendario | null;
-};
-
-/** Dati di una scadenza come sono stati messi nel calendario personale. */
-export type EventoCalendario = {
-  nome: string;
-  importo: number;
-  data: string;
-  ogniMesi: number | null;
-  preavviso: number;
-  /** Numero di volte che è stato aggiunto (SEQUENCE del file .ics). */
-  versione: number;
 };
 
 /** Unità della cadenza di una spesa ricorrente. */
