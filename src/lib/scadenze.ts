@@ -136,6 +136,14 @@ export function raggruppa(lista: Scadenza[], oggi = todayISO()): GruppoScadenze[
   return gruppi.filter((g) => g.voci.length > 0);
 }
 
+/** Ripetizioni proposte: coprono bollo, assicurazioni, IMU, revisione, documenti. */
+export const RIPETIZIONI: (number | null)[] = [null, 1, 2, 3, 4, 6, 12, 24, 36, 60, 120];
+export const PREAVVISI = [0, 1, 3, 7, 14, 30, 60];
+
+/** "Il giorno stesso", "1 giorno prima", "7 giorni prima". */
+export const etichettaPreavviso = (g: number) =>
+  g === 0 ? "Il giorno stesso" : g === 1 ? "1 giorno prima" : `${g} giorni prima`;
+
 /** "una tantum", "ogni mese", "ogni 3 mesi", "ogni anno", "ogni 2 anni"... */
 export function etichettaRipetizione(ogniMesi: number | null): string {
   if (!ogniMesi) return "una tantum";

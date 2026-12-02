@@ -45,9 +45,9 @@ import type { Recurring, Scadenza, Transaction } from "@/lib/types";
 import type { Rif } from "@/lib/trasforma";
 import { EmptyState } from "@/components/EmptyState";
 import { ConfirmPopup } from "@/components/ConfirmPopup";
-import { AddExpenseModal } from "@/components/AddExpenseModal";
+import { AddExpenseModal, type TipoInserimento } from "@/components/AddExpenseModal";
 import { EditRecurringModal } from "@/components/EditRecurringModal";
-import { NuovaRicorrenteModal, PagaScadenzaModal, ScadenzaModal } from "@/components/ScadenzaModal";
+import { PagaScadenzaModal, ScadenzaModal } from "@/components/ScadenzaModal";
 
 export const Route = createFileRoute("/scadenze")({
   head: () => ({
@@ -121,7 +121,8 @@ function ScadenzePage() {
   const [daModificare, setDaModificare] = useState<Scadenza | null>(null);
   const [dataNuova, setDataNuova] = useState<string | null>(null);
   const [daPagare, setDaPagare] = useState<Scadenza | null>(null);
-  const [nuovaRic, setNuovaRic] = useState(false);
+  /* Inserimento: sempre lo stesso foglio della spesa, con il tipo già scelto. */
+  const [nuovo, setNuovo] = useState<{ tipo: TipoInserimento; data: string | null } | null>(null);
   const [ricDaModificare, setRicDaModificare] = useState<Recurring | null>(null);
   const [txDaModificare, setTxDaModificare] = useState<Transaction | null>(null);
   const [daEliminare, setDaEliminare] = useState<DaEliminare | null>(null);
@@ -179,11 +180,7 @@ function ScadenzePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [evMese, filtro]);
 
-  const nuova = (data: string | null = null) => {
-    setDaModificare(null);
-    setDataNuova(data);
-    setFormAperto(true);
-  };
+  const nuova = (data: string | null = null) => setNuovo({ tipo: "scadenza", data });
   const modifica = (e: Evento) => {
     if (e.scadenza) {
       setDaModificare(e.scadenza);
@@ -470,7 +467,7 @@ function ScadenzePage() {
         <span className="text-xs text-muted-foreground">{state.ricorrenti.length}</span>
         <button
           type="button"
-          onClick={() => setNuovaRic(true)}
+          onClick={() => setNuovo({ tipo: "ricorrente", data: null })}
           className="ml-auto flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-muted-foreground hover:bg-surface-2 hover:text-foreground"
         >
           <Plus size={13} /> Aggiungi
@@ -641,19 +638,25 @@ function ScadenzePage() {
             </button>
           ))}
         </div>
+        {(["scadenza", "ricorrente"] as const).map((t) => (
+          <button
+            key={t}
+            type="button"
+            onClick={() => setNuovo({ tipo: t, data: null })}
+            className="flex items-center gap-1.5 rounded-xl border border-border px-3.5 py-2 text-sm hover:border-primary hover:text-primary"
+          >
+            {t === "scadenza" ? <CalendarClock size={15} /> : <Repeat size={15} />}
+            {t === "scadenza" ? "Scadenza" : "Ricorrente"}
+          </button>
+        ))}
         <button
           type="button"
-          onClick={() => setNuovaRic(true)}
-          className="flex items-center gap-1.5 rounded-xl border border-border px-3.5 py-2 text-sm hover:border-primary hover:text-primary"
+          onClick={() => setNuovo({ tipo: "spesa", data: null })}
+          aria-label="Nuova spesa"
+          title="Nuova spesa (poi scegli: spesa, programmata, ricorrente o scadenza)"
+          className="lime-fill flex h-9 w-9 items-center justify-center rounded-xl"
         >
-          <Repeat size={15} /> Nuova ricorrente
-        </button>
-        <button
-          type="button"
-          onClick={() => nuova()}
-          className="lime-fill flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-semibold"
-        >
-          <Plus size={16} strokeWidth={2.6} /> Nuova scadenza
+          <Plus size={20} strokeWidth={2.6} />
         </button>
       </header>
 
@@ -688,7 +691,12 @@ function ScadenzePage() {
         }}
       />
       <PagaScadenzaModal scadenza={daPagare} onClose={() => setDaPagare(null)} />
-      <NuovaRicorrenteModal open={nuovaRic} onClose={() => setNuovaRic(false)} />
+      <AddExpenseModal
+        open={nuovo !== null}
+        onClose={() => setNuovo(null)}
+        tipoIniziale={nuovo?.tipo ?? "spesa"}
+        dataIniziale={nuovo?.data ?? null}
+      />
       <EditRecurringModal
         open={ricDaModificare !== null}
         onClose={() => setRicDaModificare(null)}
