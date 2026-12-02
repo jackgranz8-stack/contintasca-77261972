@@ -270,7 +270,12 @@ export function AppShell({ children }: { children: ReactNode }) {
         />
 
         <BottomNav onAdd={apriAggiungi} />
-        <AddExpenseModal open={addOpen} onClose={() => setAddOpen(false)} />
+        <AddExpenseModal
+          open={addOpen}
+          onClose={() => setAddOpen(false)}
+          // Dalla sezione Scadenze il "+" parte già dalla scheda Scadenza.
+          tipoIniziale={pathname.startsWith("/scadenze") ? "scadenza" : "spesa"}
+        />
       </div>
     </UiContext.Provider>
   );

@@ -9,6 +9,7 @@ import { currentMonth, eur, formatDay, monthLabel, todayISO } from "@/lib/format
 import { ICON_KEYS, iconFor } from "@/lib/icons";
 import { CATEGORY_COLORS, PALETTE, type Category } from "@/lib/types";
 import { ProgressBar } from "@/components/ProgressBar";
+import { suggestBudgetsWithHistory } from "@/lib/budget-suggest";
 import { RecurrenceFields, type RegoleRicorrenza } from "@/components/RecurrenceFields";
 import { EmptyState } from "@/components/EmptyState";
 import { dataInizioSettimanale, etichettaCadenza, giornoRicorrenzaOggi } from "@/lib/ricorrenze";
@@ -26,13 +27,13 @@ import { ConfirmPopup } from "@/components/ConfirmPopup";
 export const Route = createFileRoute("/budget")({
   head: () => ({
     meta: [
-      { title: "Budget e spese ricorrenti — Conti in Tasca" },
+      { title: "Budget — Conti in Tasca" },
       {
         name: "description",
         content:
           "Imposta il budget di ogni categoria, aggiungi categorie personalizzate e gestisci le spese ricorrenti mensili.",
       },
-      { property: "og:title", content: "Budget e spese ricorrenti — Conti in Tasca" },
+      { property: "og:title", content: "Budget — Conti in Tasca" },
       {
         property: "og:description",
         content: "Budget per categoria e spese fisse mensili sempre sotto controllo.",
@@ -43,10 +44,44 @@ export const Route = createFileRoute("/budget")({
 });
 
 function BudgetPage() {
-  const { state, addCategory, deleteCategory, addRecurring, updateRecurring, deleteRecurring } =
-    useApp();
+  const {
+    state,
+    update,
+    addCategory,
+    deleteCategory,
+    addRecurring,
+    updateRecurring,
+    deleteRecurring,
+  } = useApp();
 
   const [formCat, setFormCat] = useState(false);
+  // Ricalcolo del budget (prima stava nel Profilo).
+  const [ricalcolo, setRicalcolo] = useState(false);
+  const [nuovoTotale, setNuovoTotale] = useState("");
+  const ricalcolaBudget = () => {
+    const tot = parseFloat(nuovoTotale.replace(",", "."));
+    if (!(tot > 0)) {
+      toast.error("Inserisci un totale valido");
+      return;
+    }
+    const proposte = suggestBudgetsWithHistory(
+      state.categorie.map((c) => ({ ...c, attiva: true })),
+      tot,
+      state.profilo.abitazione,
+      state.profilo.auto,
+      state.profilo.persone,
+      state.transazioni,
+    );
+    update((s) => ({
+      ...s,
+      categorie: s.categorie.map((c) => {
+        const p = proposte.find((x) => x.id === c.id);
+        return p ? { ...c, budget: p.budget } : c;
+      }),
+    }));
+    setRicalcolo(false);
+    toast.success("Budget ridistribuito in base a situazione e spese passate");
+  };
   const [nuovaCat, setNuovaCat] = useState("");
   const [nuovaIcona, setNuovaIcona] = useState("cart");
   const [nuovaColore, setNuovaColore] = useState<string | null>(null);
@@ -169,11 +204,55 @@ function BudgetPage() {
 
       <div className="space-y-4 desk:col-span-2 desk:grid desk:grid-cols-2 desk:items-stretch desk:gap-5 desk:space-y-0">
         <section className="card-hero p-5">
-          <p className="text-xs text-muted-foreground">Budget totale mensile</p>
-          <p className="mt-1 text-3xl font-semibold tracking-tight">{eur(totale)}</p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            somma di {state.categorie.length} categorie
-          </p>
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-xs text-muted-foreground">Budget totale mensile</p>
+              <p className="mt-1 text-3xl font-semibold tracking-tight">{eur(totale)}</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                somma di {state.categorie.length} categorie
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setNuovoTotale(String(totale));
+                setRicalcolo((v) => !v);
+              }}
+              aria-expanded={ricalcolo}
+              className="chip shrink-0 bg-surface text-muted-foreground"
+            >
+              Ricalcola
+            </button>
+          </div>
+          {ricalcolo && (
+            <div className="mt-4 space-y-2">
+              <p className="text-[11px] text-muted-foreground">
+                Ridistribuisce il totale tra le categorie in base alla tua situazione e a quanto hai
+                speso davvero negli ultimi mesi.
+              </p>
+              <div className="flex gap-2">
+                <div className="flex flex-1 items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2">
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    value={nuovoTotale}
+                    onChange={(e) => setNuovoTotale(e.target.value)}
+                    onFocus={(e) => e.target.select()}
+                    aria-label="Nuovo totale budget"
+                    className="w-full bg-transparent text-sm font-semibold outline-none"
+                  />
+                  <span className="text-sm text-muted-foreground">€</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={ricalcolaBudget}
+                  className="lime-fill rounded-xl px-4 text-sm font-semibold"
+                >
+                  Applica
+                </button>
+              </div>
+            </div>
+          )}
         </section>
 
         {totale > 0 && (

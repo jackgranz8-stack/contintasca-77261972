@@ -10,9 +10,9 @@ import {
   Calendar,
   ChevronDown,
   Copy,
-  FileSpreadsheet,
   Pencil,
   Repeat,
+  Camera,
   Search,
   Sparkles,
   Trash2,
@@ -33,9 +33,10 @@ import {
 } from "@/lib/format";
 import { iconFor } from "@/lib/icons";
 import { TrendBars } from "@/components/TrendBars";
-import { exportTransactions } from "@/lib/excel";
 import { AddExpenseModal } from "@/components/AddExpenseModal";
 import { ConfirmPopup } from "@/components/ConfirmPopup";
+import { FotoScontrino } from "@/components/FotoScontrino";
+import { linkScontrini, nomeFileScontrino } from "@/lib/scontrini";
 import { EditRecurringModal } from "@/components/EditRecurringModal";
 import { EmptyState } from "@/components/EmptyState";
 import { RicercaStorico } from "@/components/RicercaStorico";
@@ -54,7 +55,7 @@ export const Route = createFileRoute("/storico")({
       {
         name: "description",
         content:
-          "Filtra le tue spese per mese e categoria, controlla i totali ed esporta tutto in Excel.",
+          "Filtra le tue spese per mese e categoria, controlla i totali e rivedi ogni spesa.",
       },
       { property: "og:title", content: "Storico spese — Conti in Tasca" },
       {
@@ -78,7 +79,6 @@ function StoricoPage() {
   const [catSel, setCatSel] = useState<Set<string>>(new Set());
   const [daEliminare, setDaEliminare] = useState<string | null>(null);
   const [openSwipeId, setOpenSwipeId] = useState<string | null>(null);
-  const [confermaExport, setConfermaExport] = useState(false);
   const [periodoAperto, setPeriodoAperto] = useState(false);
   const [periodoRange, setPeriodoRange] = useState<{ da: string; a: string } | null>(null);
   // Un mese fa, in ora locale (toISOString darebbe il giorno prima fra
@@ -194,6 +194,7 @@ function StoricoPage() {
   };
   const scoped = catSel.size === 0 ? base : base.filter((t) => catSel.has(t.categoria));
   const filtrate = scoped.filter(passaRicerca).sort((a, b) => (a.data < b.data ? 1 : -1));
+  const [fotoAperta, setFotoAperta] = useState<{ url: string; nome: string } | null>(null);
   const meseArr = [...meseSel].sort();
   const catArr = [...catSel];
   const meseLabel = periodoRange
@@ -209,19 +210,6 @@ function StoricoPage() {
       : catSel.size === 1
         ? ` · ${state.categorie.find((c) => c.id === catArr[0])?.nome ?? ""}`
         : ` · ${catSel.size} categorie selezionate`;
-
-  const esporta = () => {
-    const nomeMese = periodoRange
-      ? `${periodoRange.da}_${periodoRange.a}`
-      : meseSel.size === 0
-        ? "tutto"
-        : meseSel.size === 1
-          ? meseArr[0]
-          : "multi-mese";
-    const nomeCat = catSel.size === 1 ? "-" + catArr[0] : catSel.size > 1 ? "-multi-categoria" : "";
-    const n = exportTransactions(filtrate, state.categorie, `spese-${nomeMese}${nomeCat}.xlsx`);
-    toast.success(`${n} transazioni esportate`);
-  };
 
   const nomeCategoria = (id: string) => state.categorie.find((c) => c.id === id)?.nome ?? "";
   const ordinate = !desk
@@ -412,23 +400,39 @@ function StoricoPage() {
       </section>
     </>
   );
-  const esportaBtn = (
-    <>
-      {/* Al posto del donut: una nuvola sottile per l'export, con conferma prima di esportare */}
-      <div className="flex justify-start">
-        <button
-          onClick={() => setConfermaExport(true)}
-          disabled={filtrate.length === 0}
-          className="flex items-center gap-1.5 chip bg-surface text-muted-foreground disabled:opacity-40"
-        >
-          <FileSpreadsheet size={13} className="text-primary" />
-          Esporta in Excel
-        </button>
-      </div>
-    </>
+  /* Foto dello scontrino: un tocco sull'icona la apre (e la si scarica). */
+  const apriFoto = (t: Transaction) => {
+    if (!t.scontrino) return;
+    void linkScontrini([t.scontrino]).then((m) => {
+      const url = m[t.scontrino!];
+      if (url) setFotoAperta({ url, nome: nomeFileScontrino(t.data, t.nota) });
+      else toast.error("Foto non disponibile: controlla la connessione");
+    });
+  };
+  const fotoBadge = (t: Transaction) => (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        apriFoto(t);
+      }}
+      title="Vedi lo scontrino"
+      aria-label="Vedi lo scontrino"
+      className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-surface-2 text-muted-foreground hover:text-foreground"
+    >
+      <Camera size={11} />
+    </button>
   );
+
   const finestre = (
     <>
+      {fotoAperta && (
+        <FotoScontrino
+          url={fotoAperta.url}
+          nomeFile={fotoAperta.nome}
+          onChiudi={() => setFotoAperta(null)}
+        />
+      )}
       <AddExpenseModal
         open={daModificare !== null}
         edit={daModificare}
@@ -439,18 +443,6 @@ function StoricoPage() {
         open={daDuplicare !== null}
         preset={daDuplicare}
         onClose={() => setDaDuplicare(null)}
-      />
-
-      <ConfirmPopup
-        open={confermaExport}
-        onClose={() => setConfermaExport(false)}
-        title="Esportare questo filtro in Excel?"
-        description="Verranno esportate solo le transazioni che rispettano i filtri attualmente selezionati."
-        confirmLabel="Esporta"
-        onConfirm={() => {
-          setConfermaExport(false);
-          esporta();
-        }}
       />
 
       <EditRecurringModal
@@ -581,6 +573,7 @@ function StoricoPage() {
                           <Repeat size={10} />
                         </span>
                       )}
+                      {t.scontrino && fotoBadge(t)}
                     </span>
                   </td>
                   <td className="px-3 py-2.5">
@@ -695,10 +688,7 @@ function StoricoPage() {
           {/* Colonna di riepilogo: a destra sugli schermi ampi, sopra la
               tabella (su due colonne) su quelli più stretti. */}
           <aside className="grid gap-4 desk:grid-cols-2 deskwide:col-start-2 deskwide:row-start-1 deskwide:grid-cols-1">
-            <div className="space-y-3">
-              {totale}
-              {esportaBtn}
-            </div>
+            <div className="space-y-3">{totale}</div>
             {grafico}
             {/* Le prossime spese su computer stanno nella sezione Scadenze. */}
           </aside>
@@ -786,7 +776,6 @@ function StoricoPage() {
       {filtri}
       {grafico}
       {totale}
-      {esportaBtn}
       {/* Le prossime spese ora stanno nella sezione Scadenze. */}
       <section className="space-y-2">
         {filtrate.length === 0 && (
@@ -836,6 +825,7 @@ function StoricoPage() {
                         <Repeat size={10} />
                       </span>
                     )}
+                    {t.scontrino && fotoBadge(t)}
                   </p>
                   <p className="text-[11px] text-muted-foreground">
                     {formatDay(t.data)} · {c?.nome ?? "Categoria eliminata"}

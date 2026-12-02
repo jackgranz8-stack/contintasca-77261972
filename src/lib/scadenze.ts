@@ -178,21 +178,33 @@ export function etichettaDistanza(data: string, oggi = todayISO()): string {
  *   settimana di ritardo non deve spostare quello dell'anno dopo);
  * - se è una tantum, la archivia.
  */
+/** Dati del pagamento di una scadenza; segno 730 facoltativo. */
+export type Pagamento = {
+  importo: number;
+  data: string;
+  detrazione?: string | null;
+  tracciabile?: boolean | null;
+};
+
 export function segnaPagata(
   state: AppState,
   id: string,
-  pagamento: { importo: number; data: string },
+  pagamento: Pagamento,
+  spesaId: string = uid(),
 ): AppState {
   const s = scadenzeDi(state).find((x) => x.id === id);
   if (!s) return state;
   const spesa: Transaction = {
-    id: uid(),
+    id: spesaId,
     importo: pagamento.importo,
     categoria: s.categoria,
     data: pagamento.data,
     nota: s.nome,
     ricorrenteId: null,
     scadenzaId: s.id,
+    ...(pagamento.detrazione
+      ? { detrazione: pagamento.detrazione, tracciabile: pagamento.tracciabile ?? true }
+      : {}),
   };
   const aggiornata: Scadenza = s.ogniMesi
     ? { ...s, data: aggiungiMesi(s.data, s.ogniMesi) }

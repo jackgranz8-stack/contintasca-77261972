@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
-import { Camera, X } from "lucide-react";
+import { Camera } from "lucide-react";
+import { FotoScontrino } from "./FotoScontrino";
 import { VOCI_730, proponi730, voce730 } from "@/lib/detrazioni730";
-import { linkScontrini } from "@/lib/scontrini";
+import { eliminaScontrino, linkScontrini, preparaECarica } from "@/lib/scontrini";
+import { toast } from "sonner";
+import { useApp } from "@/lib/store";
 
 /**
  * 730 E SCONTRINO, nel foglio della spesa: due chip, niente di più.
@@ -10,8 +13,9 @@ import { linkScontrini } from "@/lib/scontrini";
  *   detraibile ha un puntino che lo suggerisce; un tocco la accende con la
  *   voce proposta (o apre la scelta della voce). Accesa, un tocco apre i
  *   dettagli: voce, pagamento in contanti, togli.
- * - Chip con la fotocamera: scatta o sceglie la foto dello scontrino; con la
- *   foto mostra la miniatura e una X per toglierla.
+ * - Chip con la fotocamera, tutta a destra: scatta o sceglie la foto dello
+ *   scontrino; con la foto mostra la miniatura e, toccata, la apre a tutto
+ *   schermo (scarica, cambia, togli).
  */
 export function Campi730({
   descrizione,
@@ -25,6 +29,7 @@ export function Campi730({
   fotoSalvata,
   onTogliFotoSalvata,
   puoCaricare,
+  nomeFile = "scontrino.jpg",
 }: {
   descrizione: string;
   nomeCategoria: string;
@@ -38,8 +43,11 @@ export function Campi730({
   fotoSalvata: string | null;
   onTogliFotoSalvata: () => void;
   puoCaricare: boolean;
+  /** Nome del file quando si scarica la foto. */
+  nomeFile?: string;
 }) {
   const [dettagli, setDettagli] = useState(false);
+  const [vista, setVista] = useState(false);
   const proposta = useMemo(
     () => proponi730(descrizione, nomeCategoria),
     [descrizione, nomeCategoria],
@@ -80,7 +88,7 @@ export function Campi730({
 
   return (
     <div className="mb-3">
-      <div className="flex items-center gap-2">
+      <div className="flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={tocca730}
@@ -110,42 +118,58 @@ export function Campi730({
           )}
         </button>
 
-        {puoCaricare && (
-          <label
-            className={`${chip} cursor-pointer text-muted-foreground ${
-              haFoto ? "border-primary bg-surface-2 pl-1" : "border-border bg-surface"
-            }`}
-            title={haFoto ? "Cambia la foto dello scontrino" : "Foto dello scontrino"}
-          >
-            {anteprima ? (
-              <img src={anteprima} alt="" className="h-6 w-6 rounded-full object-cover" />
-            ) : (
+        {puoCaricare &&
+          (haFoto ? (
+            <button
+              type="button"
+              onClick={() => anteprima && setVista(true)}
+              title="Vedi la foto dello scontrino"
+              aria-label="Vedi la foto dello scontrino"
+              className={`${chip} border-primary bg-surface-2 pl-1 text-muted-foreground`}
+            >
+              {anteprima ? (
+                <img src={anteprima} alt="" className="h-6 w-6 rounded-full object-cover" />
+              ) : (
+                <Camera size={15} />
+              )}
+            </button>
+          ) : (
+            <label
+              className={`${chip} cursor-pointer border-border bg-surface text-muted-foreground`}
+              title="Foto dello scontrino"
+            >
               <Camera size={15} />
-            )}
-            <input
-              type="file"
-              accept="image/*"
-              className="hidden"
-              aria-label="Foto dello scontrino"
-              onChange={(e) => {
-                const f = e.target.files?.[0] ?? null;
-                if (f) onFotoNuova(f);
-                e.target.value = "";
-              }}
-            />
-          </label>
-        )}
-        {haFoto && (
-          <button
-            type="button"
-            onClick={() => (fotoNuova ? onFotoNuova(null) : onTogliFotoSalvata())}
-            aria-label="Togli la foto dello scontrino"
-            className="-ml-1 rounded-full p-1 text-muted-foreground hover:bg-surface-2"
-          >
-            <X size={13} />
-          </button>
-        )}
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                aria-label="Foto dello scontrino"
+                onChange={(e) => {
+                  const f = e.target.files?.[0] ?? null;
+                  if (f) onFotoNuova(f);
+                  e.target.value = "";
+                }}
+              />
+            </label>
+          ))}
       </div>
+
+      {vista && anteprima && (
+        <FotoScontrino
+          url={anteprima}
+          nomeFile={nomeFile}
+          onChiudi={() => setVista(false)}
+          onCambia={(f) => {
+            onFotoNuova(f);
+            setVista(false);
+          }}
+          onTogli={() => {
+            if (fotoNuova) onFotoNuova(null);
+            else onTogliFotoSalvata();
+            setVista(false);
+          }}
+        />
+      )}
 
       {dettagli && (
         <div className="mt-2 space-y-2 rounded-2xl border border-border bg-surface p-3">
@@ -204,4 +228,76 @@ export function Campi730({
       )}
     </div>
   );
+}
+
+/**
+ * Stato delle due chip per i moduli che non sono il foglio della spesa
+ * (pagamento di una scadenza, ricorrenti). `salvaFoto` carica la foto scelta
+ * e passa il percorso a chi salva; se la foto è stata tolta passa null.
+ */
+export function useCampi730(iniziale?: {
+  detrazione?: string | null | undefined;
+  tracciabile?: boolean | null | undefined;
+  scontrino?: string | null | undefined;
+}) {
+  const { account } = useApp();
+  const [detrazione, setDetrazione] = useState<string | null>(iniziale?.detrazione ?? null);
+  const [tracciabile, setTracciabile] = useState(iniziale?.tracciabile ?? true);
+  const [fotoNuova, setFotoNuova] = useState<File | null>(null);
+  const [fotoSalvata, setFotoSalvata] = useState<string | null>(iniziale?.scontrino ?? null);
+  const [originale, setOriginale] = useState<string | null>(iniziale?.scontrino ?? null);
+
+  /** Per i fogli che restano montati: riparte dai valori di un altro oggetto. */
+  const reimposta = (v?: typeof iniziale) => {
+    setDetrazione(v?.detrazione ?? null);
+    setTracciabile(v?.tracciabile ?? true);
+    setFotoNuova(null);
+    setFotoSalvata(v?.scontrino ?? null);
+    setOriginale(v?.scontrino ?? null);
+  };
+
+  const valori = { detrazione, tracciabile: detrazione ? tracciabile : null };
+
+  /**
+   * Da chiamare dopo aver salvato: carica la foto nuova (in sottofondo) e
+   * chiama `collega` con il percorso; se la foto è stata tolta, la cancella
+   * e chiama `collega(null)`.
+   */
+  const salvaFoto = (chiave: string, collega: (percorso: string | null) => void) => {
+    const vecchia = originale;
+    if (vecchia && fotoSalvata === null && !fotoNuova) {
+      void eliminaScontrino(vecchia);
+      collega(null);
+    }
+    if (!fotoNuova || !account) return;
+    const file = fotoNuova;
+    void preparaECarica(account.id, chiave, file).then((percorso) => {
+      if (!percorso) {
+        toast.error("Foto non salvata: riprova");
+        return;
+      }
+      collega(percorso);
+      if (vecchia) void eliminaScontrino(vecchia);
+    });
+  };
+
+  return {
+    valori,
+    salvaFoto,
+    reimposta,
+    props: {
+      detrazione,
+      onDetrazione: (id: string | null) => {
+        setDetrazione(id);
+        if (id) setTracciabile(true);
+      },
+      tracciabile,
+      onTracciabile: setTracciabile,
+      fotoNuova,
+      onFotoNuova: setFotoNuova,
+      fotoSalvata,
+      onTogliFotoSalvata: () => setFotoSalvata(null),
+      puoCaricare: Boolean(account),
+    },
+  };
 }

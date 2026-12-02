@@ -77,6 +77,11 @@ export type Recurring = {
    * già passati (vedi runRecurring in store.tsx).
    */
   ultimaGenerazione?: string;
+  /** Voce del 730: passa alle spese che la ricorrente registra. */
+  detrazione?: string | null;
+  tracciabile?: boolean | null;
+  /** Foto collegata alla ricorrente (contratto, fattura...). */
+  scontrino?: string | null;
 };
 
 export type Housing = "affitto" | "mutuo" | "proprieta" | "famiglia";

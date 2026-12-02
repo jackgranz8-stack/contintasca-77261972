@@ -14,7 +14,7 @@ import { db } from "@/integrations/external/client";
 import { loadRemoteState, persistDiff, wipeRemote } from "./remote";
 import { saveOfflineCache, loadOfflineCache, clearOfflineCache } from "./offlineCache";
 import { unisciModifiche } from "./unisci";
-import { segnaPagata } from "./scadenze";
+import { segnaPagata, type Pagamento } from "./scadenze";
 import { trasforma as trasformaStato, type Destinazione, type Rif } from "./trasforma";
 import {
   initialState,
@@ -86,12 +86,13 @@ type Ctx = {
   addCategory: (c: Omit<Category, "id">) => Category;
   updateCategory: (id: string, patch: Partial<Category>) => void;
   deleteCategory: (id: string) => boolean;
-  addRecurring: (r: Omit<Recurring, "id">) => void;
+  /** Restituisce l'id della nuova ricorrente. */
+  addRecurring: (r: Omit<Recurring, "id">) => string;
   addScadenza: (x: Omit<Scadenza, "id" | "archiviata">) => void;
   updateScadenza: (id: string, patch: Partial<Scadenza>) => void;
   deleteScadenza: (id: string) => void;
   /** Crea la spesa e sposta (o archivia) la scadenza: vedi lib/scadenze.ts. */
-  pagaScadenza: (id: string, pagamento: { importo: number; data: string }) => void;
+  pagaScadenza: (id: string, pagamento: Pagamento) => string;
   /**
    * Trasforma una spesa da un tipo all'altro (vedi lib/trasforma.ts).
    * Restituisce il riferimento al nuovo oggetto, o null se non è possibile.
@@ -147,6 +148,8 @@ export function runRecurring(s: AppState): { next: AppState; created: number } {
         data: d,
         nota: r.nome,
         ricorrenteId: r.id,
+        // Il segno 730 della ricorrente passa a ogni spesa registrata.
+        ...(r.detrazione ? { detrazione: r.detrazione, tracciabile: r.tracciabile ?? true } : {}),
       });
       created++;
     }
@@ -533,7 +536,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
         update((s) => {
           // Con la spesa se ne va anche la foto dello scontrino.
           const foto = s.transazioni.find((t) => t.id === id)?.scontrino;
-          if (foto) void eliminaScontrino(foto);
+          const usataAltrove =
+            s.transazioni.some((t) => t.id !== id && t.scontrino === foto) ||
+            s.ricorrenti.some((r) => r.scontrino === foto);
+          if (foto && !usataAltrove) void eliminaScontrino(foto);
           return { ...s, transazioni: s.transazioni.filter((t) => t.id !== id) };
         }),
       addCategory: (c) => {
@@ -566,14 +572,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
        * oggi (o di date già passate) compare all'istante, senza dover
        * chiudere e riaprire l'app.
        */
-      addRecurring: (r) =>
+      addRecurring: (r) => {
+        const id = uid();
         update((s) => {
           const conNuova: AppState = {
             ...s,
-            ricorrenti: [...s.ricorrenti, { ...r, id: uid() }],
+            ricorrenti: [...s.ricorrenti, { ...r, id }],
           };
           return runRecurring(conNuova).next;
-        }),
+        });
+        return id;
+      },
       updateRecurring: (id, patch) =>
         update((s) => {
           const aggiornata: AppState = {
@@ -596,7 +605,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
         })),
       deleteScadenza: (id) =>
         update((s) => ({ ...s, scadenze: (s.scadenze ?? []).filter((x) => x.id !== id) })),
-      pagaScadenza: (id, pagamento) => update((s) => segnaPagata(s, id, pagamento)),
+      pagaScadenza: (id, pagamento) => {
+        const spesaId = uid();
+        update((s) => segnaPagata(s, id, pagamento, spesaId));
+        return spesaId;
+      },
       trasforma: (da, verso) => {
         const nuovoId = uid();
         const prova = trasformaStato(state, da, verso, nuovoId);

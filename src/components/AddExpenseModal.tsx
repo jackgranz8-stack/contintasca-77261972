@@ -22,7 +22,12 @@ import { ConfirmPopup } from "./ConfirmPopup";
 import { useIsDesktop } from "@/hooks/use-desktop";
 import { TrasformaIn } from "./TrasformaIn";
 import { Campi730 } from "./Campi730";
-import { caricaScontrino, comprimiFoto, eliminaScontrino } from "@/lib/scontrini";
+import {
+  caricaScontrino,
+  comprimiFoto,
+  eliminaScontrino,
+  nomeFileScontrino,
+} from "@/lib/scontrini";
 import { RicorrenteForm, ScadenzaForm } from "./ScadenzaModal";
 import type { Rif } from "@/lib/trasforma";
 
@@ -1017,6 +1022,7 @@ export function AddExpenseModal({
               fotoSalvata={fotoSalvata}
               onTogliFotoSalvata={() => setFotoSalvata(null)}
               puoCaricare={Boolean(account)}
+              nomeFile={nomeFileScontrino(data, nota)}
             />
 
             {/*

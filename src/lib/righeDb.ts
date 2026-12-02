@@ -60,6 +60,10 @@ export type RecurringRow = {
   start_date?: string | null;
   end_date?: string | null;
   last_generated_date?: string | null;
+  /** Colonne aggiunte con 20261202180000_ricorrenti_730_foto.sql. */
+  deduction?: string | null;
+  traceable?: boolean | null;
+  receipt_path?: string | null;
 };
 
 export type ProfileRow = {
@@ -160,6 +164,9 @@ export function toRecurring(r: RecurringRow): Recurring {
     fine: r.end_date ?? null,
     ...(r.last_generated_date ? { ultimaData: r.last_generated_date } : {}),
     ...(r.last_generated_month ? { ultimaGenerazione: r.last_generated_month } : {}),
+    detrazione: r.deduction ?? null,
+    tracciabile: r.traceable ?? null,
+    scontrino: r.receipt_path ?? null,
   };
 }
 
@@ -202,4 +209,7 @@ export const recurringPayload = (r: Recurring, userId: string) => ({
   // Tenuto aggiornato al mese dell'ultima occorrenza per non lasciare la
   // colonna vecchia in uno stato incoerente con la nuova.
   last_generated_month: r.ultimaData ? r.ultimaData.slice(0, 7) : (r.ultimaGenerazione ?? null),
+  deduction: r.detrazione ?? null,
+  traceable: r.tracciabile ?? null,
+  receipt_path: r.scontrino ?? null,
 });

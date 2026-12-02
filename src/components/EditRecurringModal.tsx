@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { Campi730, useCampi730 } from "./Campi730";
+import { nomeFileScontrino } from "@/lib/scontrini";
 import { toast } from "sonner";
 import { X } from "lucide-react";
 import { useApp } from "@/lib/store";
@@ -38,6 +40,7 @@ export function EditRecurringModal({
   // Resta con l'ultima ricorrente valida durante l'animazione di chiusura,
   // così il contenuto non sparisce di scatto mentre il foglio scorre giù.
   const [lastEdit, setLastEdit] = useState<Recurring | null>(edit);
+  const campi730 = useCampi730();
 
   useEffect(() => {
     if (edit) setLastEdit(edit);
@@ -60,6 +63,8 @@ export function EditRecurringModal({
       fine: edit.fine ?? null,
     });
     setCampo(null);
+    campi730.reimposta(edit);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo all'apertura
   }, [open, edit]);
 
   const shown = edit ?? lastEdit;
@@ -94,7 +99,9 @@ export function EditRecurringModal({
       intervallo: regole.intervallo,
       inizio,
       fine: regole.fine,
+      ...campi730.valori,
     });
+    campi730.salvaFoto(shown.id, (percorso) => updateRecurring(shown.id, { scontrino: percorso }));
     toast.success("Spesa ricorrente aggiornata");
     onClose();
   };
@@ -187,6 +194,13 @@ export function EditRecurringModal({
         <div className="mb-3 rounded-2xl border border-border bg-surface p-3.5">
           <RecurrenceFields value={regole} onChange={setRegole} />
         </div>
+
+        <Campi730
+          descrizione={nome}
+          nomeCategoria={state.categorie.find((c) => c.id === categoria)?.nome ?? ""}
+          nomeFile={nomeFileScontrino(shown.inizio, nome)}
+          {...campi730.props}
+        />
       </div>
 
       {shown && (
