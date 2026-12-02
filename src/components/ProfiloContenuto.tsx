@@ -1,28 +1,33 @@
-import { useEffect, useRef, useState } from "react";
-import { DESKTOP_QUERY } from "@/hooks/use-desktop";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import {
   BellRing,
   ChevronDown,
+  ChevronRight,
   Download,
   FileDown,
   FileSpreadsheet,
   Fingerprint,
+  Home,
   LogIn,
   LogOut,
+  Mic,
   Moon,
   Smartphone,
   Sun,
+  TriangleAlert,
   Upload,
   Wallet,
+  type LucideIcon,
 } from "lucide-react";
 import { useApp } from "@/lib/store";
-import { uid } from "@/lib/format";
+import { eur, uid } from "@/lib/format";
 import { useThemePreference, type ThemePreference } from "@/lib/theme";
-import { PALETTE } from "@/lib/types";
+import { HOUSING_OPTIONS, PALETTE } from "@/lib/types";
 import { exportTemplate, exportTransactions, parseImportFile } from "@/lib/excel";
 import { ConfirmPopup } from "./ConfirmPopup";
+import { BottomSheet } from "./BottomSheet";
 import { SiriWidget } from "./SiriWidget";
 import { ProfiloSituazione } from "./ProfiloSituazione";
 import { suggestBudgetsWithHistory } from "@/lib/budget-suggest";
@@ -37,9 +42,86 @@ import {
   type SendPushResult,
 } from "@/lib/push";
 
-/** Valore iniziale delle sezioni a tendina: aperte su computer, chiuse su telefono. */
-function apertoSuComputer() {
-  return typeof window !== "undefined" && window.matchMedia(DESKTOP_QUERY).matches;
+type Foglio = "nome" | "situazione" | "ricalcolo" | "aspetto" | "excel" | "siri";
+
+/** La parola da scrivere per l'ultima conferma della reimpostazione. */
+const PAROLA_RESET = "CANCELLA";
+
+const TEMI: { id: ThemePreference; label: string; icon: typeof Moon }[] = [
+  { id: "dark", label: "Scuro", icon: Moon },
+  { id: "light", label: "Chiaro", icon: Sun },
+  { id: "system", label: "Automatico", icon: Smartphone },
+];
+
+/** Un gruppo di righe con il suo titoletto, come in Impostazioni di iPhone. */
+function Gruppo({ titolo, children }: { titolo?: string; children: ReactNode }) {
+  return (
+    <section>
+      {titolo && (
+        <h2 className="mb-1.5 px-4 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+          {titolo}
+        </h2>
+      )}
+      <div className="card-surface divide-y divide-border overflow-hidden p-0">{children}</div>
+    </section>
+  );
+}
+
+/**
+ * Una riga: icona colorata, etichetta, valore attuale a destra e freccia (o
+ * un interruttore). Tutta la riga è toccabile.
+ */
+function Riga({
+  icon: Icon,
+  colore,
+  etichetta,
+  valore,
+  onClick,
+  destra,
+  disabled,
+}: {
+  icon: LucideIcon;
+  colore: string;
+  etichetta: string;
+  valore?: string | undefined;
+  onClick?: (() => void) | undefined;
+  destra?: ReactNode;
+  disabled?: boolean | undefined;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-2/50 disabled:opacity-60"
+    >
+      <span
+        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px]"
+        style={{ backgroundColor: `${colore}26`, color: colore }}
+      >
+        <Icon size={16} />
+      </span>
+      <span className="min-w-0 flex-1 truncate text-sm">{etichetta}</span>
+      {valore && (
+        <span className="max-w-[45%] truncate text-xs text-muted-foreground">{valore}</span>
+      )}
+      {destra ?? <ChevronRight size={16} className="shrink-0 text-muted-foreground" />}
+    </button>
+  );
+}
+
+/** Interruttore stile iOS (solo grafica: il clic lo gestisce la riga). */
+function Interruttore({ acceso }: { acceso: boolean }) {
+  return (
+    <span
+      aria-hidden
+      className={`h-6 w-10 shrink-0 rounded-full p-0.5 transition-colors ${acceso ? "lime-fill" : "bg-surface-2"}`}
+    >
+      <span
+        className={`block h-5 w-5 rounded-full bg-background shadow-sm transition-transform ${acceso ? "translate-x-4" : ""}`}
+      />
+    </span>
+  );
 }
 
 /**
@@ -53,9 +135,14 @@ export function ProfiloContenuto() {
   const [confermaEsci, setConfermaEsci] = useState(false);
   const [confermaReset, setConfermaReset] = useState(false);
   const [ricalcoloAperto, setRicalcoloAperto] = useState(false);
-  // Su computer c'è spazio per tutto: preferenze e import/export partono aperti.
-  const [preferenzeAperto, setPreferenzeAperto] = useState(apertoSuComputer);
-  const [excelAperto, setExcelAperto] = useState(apertoSuComputer);
+  /* Il foglio aperto (i dettagli di una riga), uno alla volta. */
+  const [foglio, setFoglio] = useState<Foglio | null>(null);
+  /* Tendina "Esci" in fondo, e dentro "Altro" con la reimpostazione. */
+  const [esciAperto, setEsciAperto] = useState(false);
+  const [altroAperto, setAltroAperto] = useState(false);
+  /* Reimposta: due conferme in più dopo il pulsante (popup + parola da scrivere). */
+  const [resetUltima, setResetUltima] = useState(false);
+  const [parolaReset, setParolaReset] = useState("");
   const budgetAttuale = state.categorie.reduce((a, c) => a + c.budget, 0);
   const [nuovoTotale, setNuovoTotale] = useState(String(budgetAttuale));
   const [faceIdOn, setFaceIdOn] = useState(false);
@@ -186,348 +273,390 @@ export function ProfiloContenuto() {
     }
   };
 
+  const p = state.profilo;
+  const iniziale = (p.nome.trim().charAt(0) || "?").toUpperCase();
+  const situazione = [
+    HOUSING_OPTIONS.find((h) => h.id === p.abitazione)?.label,
+    p.auto ? "auto" : null,
+    `${p.persone} ${p.persone === 1 ? "persona" : "persone"}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const temaAttuale = TEMI.find((t) => t.id === tema)?.label ?? "Automatico";
+  const titoli: Record<Foglio, string> = {
+    nome: "Il tuo nome",
+    situazione: "La tua situazione",
+    ricalcolo: "Ricalcola budget",
+    aspetto: "Aspetto",
+    excel: "Excel",
+    siri: "Siri e widget",
+  };
+
+  /* ---------- intestazione: chi sei ---------- */
+  const intestazione = (
+    <section className="card-surface flex items-center gap-3 p-4">
+      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-surface-2 text-lg font-semibold text-primary">
+        {iniziale}
+      </span>
+      <button
+        type="button"
+        onClick={() => {
+          setNome(p.nome);
+          setFoglio("nome");
+        }}
+        className="min-w-0 flex-1 text-left"
+      >
+        <p className="truncate text-base font-semibold">
+          {p.nome.trim() || "Aggiungi il tuo nome"}
+        </p>
+        <p className="truncate text-xs text-muted-foreground">
+          {account
+            ? `${account.email ?? "Account collegato"} · ${syncing ? "sincronizzazione…" : "sincronizzato"}`
+            : "Non hai effettuato l'accesso"}
+        </p>
+      </button>
+      {!account && (
+        <button
+          type="button"
+          onClick={() => void navigate({ to: "/auth" })}
+          className="lime-fill flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold"
+        >
+          <LogIn size={14} /> Accedi
+        </button>
+      )}
+    </section>
+  );
+
+  /* ---------- gruppi ---------- */
+  const gruppoSituazione = (
+    <Gruppo titolo="La tua situazione">
+      <Riga
+        icon={Home}
+        colore="#62D5E5"
+        etichetta="Casa, auto, famiglia"
+        valore={situazione}
+        onClick={() => setFoglio("situazione")}
+      />
+      <Riga
+        icon={Wallet}
+        colore="#8CE562"
+        etichetta="Ricalcola budget"
+        valore={eur(budgetAttuale)}
+        onClick={() => {
+          setNuovoTotale(String(budgetAttuale));
+          setFoglio("ricalcolo");
+        }}
+      />
+    </Gruppo>
+  );
+
+  const gruppoApp = (
+    <Gruppo titolo="App">
+      <Riga
+        icon={Moon}
+        colore="#B98CE5"
+        etichetta="Aspetto"
+        valore={temaAttuale}
+        onClick={() => setFoglio("aspetto")}
+      />
+      {account && pushSupported() && (
+        <Riga
+          icon={BellRing}
+          colore="#E5C462"
+          etichetta="Notifiche"
+          valore={pushOn ? undefined : "Avvisi sul ritmo di spesa"}
+          onClick={() => void togglePush()}
+          disabled={pushBusy}
+          destra={<Interruttore acceso={pushOn} />}
+        />
+      )}
+      {account && pushSupported() && pushOn && (
+        <button
+          type="button"
+          onClick={() => {
+            void (async () => {
+              const res: SendPushResult = await sendPush(
+                "Conti in Tasca",
+                "Le notifiche funzionano correttamente.",
+              );
+              if (res.ok)
+                toast.success(
+                  res.sent === 1
+                    ? "Notifica inviata a 1 dispositivo"
+                    : `Notifica inviata a ${res.sent} dispositivi`,
+                );
+              else toast.error(`Invio non riuscito: ${res.reason}`);
+            })();
+          }}
+          className="w-full px-4 py-2.5 pl-[60px] text-left text-xs text-primary hover:bg-surface-2/50"
+        >
+          Invia notifica di prova
+        </button>
+      )}
+      {account && faceIdSupported() && (
+        <Riga
+          icon={Fingerprint}
+          colore="#62E5A8"
+          etichetta={isApplePlatform() ? "Face ID" : "Sblocco biometrico"}
+          valore={faceIdOn ? undefined : "Solo su questo dispositivo"}
+          onClick={() => void toggleFaceId()}
+          disabled={faceIdBusy}
+          destra={<Interruttore acceso={faceIdOn} />}
+        />
+      )}
+    </Gruppo>
+  );
+
+  const gruppoDati = (
+    <Gruppo titolo="Dati">
+      <Riga
+        icon={FileSpreadsheet}
+        colore="#8CE562"
+        etichetta="Excel: esporta e importa"
+        onClick={() => setFoglio("excel")}
+      />
+      <Riga
+        icon={Mic}
+        colore="#E56287"
+        etichetta="Siri e widget"
+        onClick={() => setFoglio("siri")}
+      />
+    </Gruppo>
+  );
+
   /*
-   * DISPOSIZIONE
-   * Telefono: una colonna. Computer: due colonne indipendenti (aprendo una
-   * tendina non si sposta l'altra colonna). A sinistra preferenze, situazione
-   * e ricalcolo del budget; a destra widget, import/export e reimpostazione.
+   * ESCI, a tendina. Dentro: "Esci dall'app" (una conferma, come prima) e
+   * "Altro", che apre la reimpostazione: è l'azione più pericolosa dell'app,
+   * quindi dopo il pulsante servono altre DUE conferme (un avviso e poi la
+   * parola CANCELLA da scrivere).
    */
-  return (
-    <div className="space-y-4 desk:grid desk:grid-cols-2 desk:items-start desk:gap-5 desk:space-y-0">
-      <h1 className="text-2xl font-semibold tracking-tight desk:col-span-2">Profilo</h1>
-
-      <div className="space-y-4">
-        <section className="card-surface overflow-hidden p-0">
-          <button
-            onClick={() => setPreferenzeAperto((v) => !v)}
-            className="flex w-full items-center gap-3 p-5 text-left"
-          >
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-2 text-sm font-semibold text-primary">
-              {(state.profilo.nome.trim().charAt(0) || "?").toUpperCase()}
-            </span>
-            <span className="min-w-0 flex-1 text-sm font-semibold">Preferenze profilo</span>
-            <ChevronDown
-              size={18}
-              className={`shrink-0 text-muted-foreground transition-transform duration-200 ${
-                preferenzeAperto ? "rotate-180" : ""
-              }`}
-            />
-          </button>
-
-          {preferenzeAperto && (
-            <div className="divide-y divide-border px-5 pb-5">
-              {/* Account */}
-              <div className="py-4 first:pt-0 last:pb-0">
-                {account ? (
-                  <>
-                    <p className="text-xs text-muted-foreground">
-                      {account.email ?? "Account collegato"} — spese sincronizzate
-                      {syncing ? " (sincronizzazione…)" : ""}
-                    </p>
-                    <button
-                      onClick={() => setConfermaEsci(true)}
-                      className="mx-auto mt-3 flex w-auto items-center justify-center gap-1.5 rounded-full border border-destructive px-4 py-2 text-xs font-medium text-destructive"
-                    >
-                      <LogOut size={14} /> Esci
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <p className="text-xs text-muted-foreground">
-                      Accedi per ritrovare le tue spese su telefono e computer.
-                    </p>
-                    <button
-                      onClick={() => void navigate({ to: "/auth" })}
-                      className="lime-fill mt-3 flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold"
-                    >
-                      <LogIn size={16} /> Accedi o registrati
-                    </button>
-                  </>
-                )}
-              </div>
-
-              {/* Nome */}
-              <div className="py-4 first:pt-0 last:pb-0">
-                <label className="mb-1 block text-xs text-muted-foreground">Nome</label>
-                <div className="flex gap-2">
-                  <input
-                    value={nome}
-                    onChange={(e) => setNome(e.target.value)}
-                    placeholder="Il tuo nome"
-                    className="flex-1 rounded-xl border border-border bg-surface px-3 py-2.5 text-sm outline-none placeholder:text-muted-foreground"
-                  />
-                  <button
-                    onClick={salvaNome}
-                    className="lime-fill rounded-xl px-4 text-sm font-semibold"
-                  >
-                    Salva
-                  </button>
-                </div>
-              </div>
-
-              {/* Face ID */}
-              {account && faceIdSupported() && (
-                <div className="py-4 first:pt-0 last:pb-0">
-                  <div className="flex items-center gap-3">
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-2 text-primary">
-                      <Fingerprint size={17} />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <h3 className="text-sm font-medium">
-                        Sblocco con {isApplePlatform() ? "Face ID" : "autenticazione biometrica"}
-                      </h3>
-                      <p className="text-xs text-muted-foreground">
-                        {faceIdOn
-                          ? "Attivo su questo dispositivo"
-                          : "Aggiungi un livello in più, solo qui"}
-                      </p>
-                    </div>
-                    <button
-                      onClick={() => void toggleFaceId()}
-                      disabled={faceIdBusy}
-                      className={`shrink-0 rounded-full px-4 py-2 text-xs font-semibold disabled:opacity-60 ${
-                        faceIdOn ? "bg-surface-2 text-muted-foreground" : "lime-fill"
-                      }`}
-                    >
-                      {faceIdOn ? "Disattiva" : "Attiva"}
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* Notifiche */}
-              {account && pushSupported() && (
-                <div className="py-4 first:pt-0 last:pb-0">
-                  <div className="flex items-center gap-3">
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-2 text-primary">
-                      <BellRing size={17} />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <h3 className="text-sm font-medium">Notifiche</h3>
-                      <p className="text-xs text-muted-foreground">
-                        {pushOn
-                          ? "Attive su questo dispositivo"
-                          : "Avviso quando il ritmo di spesa è alto"}
-                      </p>
-                    </div>
-                    <button
-                      onClick={() => void togglePush()}
-                      disabled={pushBusy}
-                      className={`shrink-0 rounded-full px-4 py-2 text-xs font-semibold disabled:opacity-60 ${
-                        pushOn ? "bg-surface-2 text-muted-foreground" : "lime-fill"
-                      }`}
-                    >
-                      {pushOn ? "Disattiva" : "Attiva"}
-                    </button>
-                  </div>
-                  {pushOn && (
-                    <button
-                      onClick={() => {
-                        void (async () => {
-                          const res: SendPushResult = await sendPush(
-                            "Conti in Tasca",
-                            "Le notifiche funzionano correttamente.",
-                          );
-                          if (res.ok) {
-                            toast.success(
-                              res.sent === 1
-                                ? "Notifica inviata a 1 dispositivo"
-                                : `Notifica inviata a ${res.sent} dispositivi`,
-                            );
-                          } else {
-                            toast.error(`Invio non riuscito: ${res.reason}`);
-                          }
-                        })();
-                      }}
-                      className="mt-3 w-full rounded-xl bg-surface-2 py-2.5 text-xs font-medium text-muted-foreground"
-                    >
-                      Invia notifica di prova
-                    </button>
-                  )}
-                </div>
-              )}
-
-              {/* Aspetto */}
-              <div className="py-4 first:pt-0 last:pb-0">
-                <h3 className="mb-2 text-sm font-medium">Aspetto</h3>
-                <div className="grid grid-cols-3 gap-2">
-                  {(
-                    [
-                      { id: "dark", label: "Scuro", icon: Moon },
-                      { id: "light", label: "Chiaro", icon: Sun },
-                      { id: "system", label: "Automatico", icon: Smartphone },
-                    ] as { id: ThemePreference; label: string; icon: typeof Moon }[]
-                  ).map(({ id, label, icon: Icon }) => (
-                    <button
-                      key={id}
-                      onClick={() => setTema(id)}
-                      className={`flex flex-col items-center gap-1.5 rounded-2xl border px-2 py-3 text-xs ${
-                        tema === id
-                          ? "border-primary bg-surface-2 text-foreground"
-                          : "border-border bg-surface text-muted-foreground"
-                      }`}
-                    >
-                      <Icon size={18} />
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
+  const gruppoEsci = (
+    <section className="card-surface overflow-hidden p-0">
+      <button
+        type="button"
+        onClick={() => {
+          setEsciAperto((v) => !v);
+          setAltroAperto(false);
+        }}
+        aria-expanded={esciAperto}
+        className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-surface-2/50"
+      >
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-danger/15 text-danger">
+          <LogOut size={16} />
+        </span>
+        <span className="flex-1 text-sm font-medium text-danger">{account ? "Esci" : "Altro"}</span>
+        <ChevronDown
+          size={16}
+          className={`shrink-0 text-muted-foreground transition-transform ${esciAperto ? "rotate-180" : ""}`}
+        />
+      </button>
+      {esciAperto && (
+        <div className="divide-y divide-border border-t border-border">
+          {account && (
+            <button
+              type="button"
+              onClick={() => setConfermaEsci(true)}
+              className="w-full px-4 py-3 pl-[60px] text-left text-sm text-danger hover:bg-surface-2/50"
+            >
+              Esci dall&apos;app
+            </button>
           )}
-        </section>
-
-        <ProfiloSituazione />
-
-        {/* Ricalcola budget: compatta, si apre solo se serve */}
-        <section className="card-surface overflow-hidden p-0">
-          <button
-            onClick={() =>
-              setRicalcoloAperto((v) => {
-                const next = !v;
-                if (next) setNuovoTotale(String(budgetAttuale));
-                return next;
-              })
-            }
-            className="flex w-full items-center gap-3 p-5 text-left"
-          >
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-2 text-primary">
-              <Wallet size={17} />
-            </span>
-            <span className="min-w-0 flex-1 text-sm font-semibold">Ricalcola budget</span>
-            <ChevronDown
-              size={18}
-              className={`shrink-0 text-muted-foreground transition-transform duration-200 ${
-                ricalcoloAperto ? "rotate-180" : ""
-              }`}
-            />
-          </button>
-
-          {ricalcoloAperto && (
-            <div className="px-5 pb-5">
-              <p className="mb-4 text-xs text-muted-foreground">
-                Ridistribuisce il budget tra le categorie in base alle tue preferenze e a quanto hai
-                speso davvero negli ultimi mesi. Puoi comunque modificarlo dopo dalla scheda Budget.
-              </p>
-
-              <label className="mb-1 block text-xs text-muted-foreground">
-                Nuovo totale budget
-              </label>
-              <div className="mb-4 flex items-center gap-2 rounded-2xl border border-border bg-surface px-4 py-3">
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  value={nuovoTotale}
-                  onChange={(e) => setNuovoTotale(e.target.value)}
-                  onFocus={(e) => e.target.select()}
-                  className="w-full bg-transparent text-lg font-semibold outline-none"
-                />
-                <span className="text-sm text-muted-foreground">€</span>
-              </div>
-
-              <p className="mb-1 text-[11px] text-muted-foreground">
-                Tiene conto di abitazione, auto e persone: li trovi in &quot;La tua
-                situazione&quot;.
-              </p>
-
-              <button
-                onClick={ricalcolaBudget}
-                className="lime-fill mt-5 w-full rounded-xl py-2.5 text-sm font-semibold"
-              >
-                Ricalcola budget
-              </button>
-            </div>
-          )}
-        </section>
-      </div>
-
-      <div className="space-y-4">
-        <SiriWidget />
-
-        <section className="card-surface overflow-hidden p-0">
-          <button
-            onClick={() => setExcelAperto((v) => !v)}
-            className="flex w-full items-center gap-3 p-5 text-left"
-          >
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-2 text-primary">
-              <FileSpreadsheet size={17} />
-            </span>
-            <span className="min-w-0 flex-1 text-sm font-semibold">Import/export file</span>
-            <ChevronDown
-              size={18}
-              className={`shrink-0 text-muted-foreground transition-transform duration-200 ${
-                excelAperto ? "rotate-180" : ""
-              }`}
-            />
-          </button>
-
-          {excelAperto && (
-            <div className="space-y-2 px-5 pb-5">
-              <button
-                onClick={() => {
-                  void (async () => {
-                    const n = await exportTransactions(state.transazioni, state.categorie);
-                    toast.success(`${n} transazioni esportate`);
-                  })();
-                }}
-                className="flex w-full items-center gap-3 rounded-xl bg-surface px-4 py-3 text-sm"
-              >
-                <Download size={16} className="text-primary" /> Esporta tutte le transazioni
-              </button>
-              <button
-                onClick={() => fileRef.current?.click()}
-                className="flex w-full items-center gap-3 rounded-xl bg-surface px-4 py-3 text-sm"
-              >
-                <Upload size={16} className="text-primary" /> Importa da file .xlsx
-              </button>
-              <input
-                ref={fileRef}
-                type="file"
-                accept=".xlsx,.xls"
-                className="hidden"
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) void importa(f);
-                  e.target.value = "";
-                }}
+          {account && (
+            <button
+              type="button"
+              onClick={() => setAltroAperto((v) => !v)}
+              aria-expanded={altroAperto}
+              className="flex w-full items-center px-4 py-3 pl-[60px] text-left text-sm text-muted-foreground hover:bg-surface-2/50"
+            >
+              <span className="flex-1">Altro</span>
+              <ChevronDown
+                size={15}
+                className={`transition-transform ${altroAperto ? "rotate-180" : ""}`}
               />
-              <button
-                onClick={() => {
-                  void (async () => {
-                    await exportTemplate();
-                    toast.success("Modello scaricato");
-                  })();
-                }}
-                className="flex w-full items-center gap-3 rounded-xl bg-surface px-4 py-3 text-sm"
-              >
-                <FileDown size={16} className="text-primary" /> Scarica modello vuoto
-              </button>
-              <p className="pt-1 text-[11px] text-muted-foreground">
-                Colonne richieste: Data, Categoria, Importo, Nota. Le righe non valide vengono
-                ignorate.
+            </button>
+          )}
+          {(altroAperto || !account) && (
+            <div className="px-4 py-3 pl-[60px]">
+              <p className="text-xs text-muted-foreground">
+                Cancella spese, categorie, ricorrenti, scadenze e profilo dal tuo account. Non si
+                può annullare.
               </p>
+              <button
+                type="button"
+                onClick={() => setConfermaReset(true)}
+                className="mt-2 rounded-xl border border-destructive px-3 py-2 text-xs font-medium text-destructive"
+              >
+                Reimposta app
+              </button>
             </div>
           )}
-        </section>
+        </div>
+      )}
+    </section>
+  );
 
-        <section className="card-surface p-5">
-          <h2 className="text-sm font-semibold">Reimposta app</h2>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Cancella spese, categorie, ricorrenti e profilo dal tuo account.
-          </p>
+  /* ---------- contenuto dei fogli ---------- */
+  const contenutoFoglio = (f: Foglio) => {
+    if (f === "nome")
+      return (
+        <form
+          className="space-y-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            salvaNome();
+            setFoglio(null);
+          }}
+        >
+          <input
+            autoFocus
+            value={nome}
+            onChange={(e) => setNome(e.target.value)}
+            placeholder="Il tuo nome"
+            className="w-full rounded-xl border border-border bg-surface px-4 py-3 text-base outline-none focus:border-primary"
+          />
           <button
-            onClick={() => setConfermaReset(true)}
-            className="mt-3 w-full rounded-xl border border-destructive py-2.5 text-sm font-medium text-destructive"
+            type="submit"
+            className="lime-fill w-full rounded-xl py-2.5 text-sm font-semibold"
           >
-            Reimposta app
+            Salva
           </button>
-        </section>
-
-        <p className="pb-2 text-center text-[11px] text-muted-foreground">
-          Conti in Tasca · i dati sono legati al tuo account e disponibili su ogni dispositivo dopo
-          il login
+        </form>
+      );
+    if (f === "situazione") return <ProfiloSituazione incorporato />;
+    if (f === "siri") return <SiriWidget incorporato />;
+    if (f === "aspetto")
+      return (
+        <div className="grid grid-cols-3 gap-2">
+          {TEMI.map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setTema(id)}
+              className={`flex flex-col items-center gap-1.5 rounded-2xl border px-2 py-4 text-xs ${
+                tema === id
+                  ? "border-primary bg-surface-2 text-foreground"
+                  : "border-border bg-surface text-muted-foreground"
+              }`}
+            >
+              <Icon size={18} />
+              {label}
+            </button>
+          ))}
+        </div>
+      );
+    if (f === "ricalcolo")
+      return (
+        <div>
+          <p className="mb-4 text-xs text-muted-foreground">
+            Ridistribuisce il budget tra le categorie in base alla tua situazione e a quanto hai
+            speso davvero negli ultimi mesi. Puoi sempre ritoccarlo da Budget.
+          </p>
+          <label className="mb-1 block text-xs text-muted-foreground">Nuovo totale budget</label>
+          <div className="mb-4 flex items-center gap-2 rounded-2xl border border-border bg-surface px-4 py-3">
+            <input
+              type="number"
+              inputMode="decimal"
+              value={nuovoTotale}
+              onChange={(e) => setNuovoTotale(e.target.value)}
+              onFocus={(e) => e.target.select()}
+              className="w-full bg-transparent text-lg font-semibold outline-none"
+            />
+            <span className="text-sm text-muted-foreground">€</span>
+          </div>
+          <button
+            onClick={() => {
+              ricalcolaBudget();
+              setFoglio(null);
+            }}
+            className="lime-fill w-full rounded-xl py-2.5 text-sm font-semibold"
+          >
+            Ricalcola budget
+          </button>
+        </div>
+      );
+    // excel
+    return (
+      <div className="space-y-2">
+        <button
+          onClick={() => {
+            void (async () => {
+              const n = await exportTransactions(state.transazioni, state.categorie);
+              toast.success(`${n} transazioni esportate`);
+            })();
+          }}
+          className="flex w-full items-center gap-3 rounded-xl bg-surface px-4 py-3 text-sm"
+        >
+          <Download size={16} className="text-primary" /> Esporta tutte le transazioni
+        </button>
+        <button
+          onClick={() => fileRef.current?.click()}
+          className="flex w-full items-center gap-3 rounded-xl bg-surface px-4 py-3 text-sm"
+        >
+          <Upload size={16} className="text-primary" /> Importa da file .xlsx
+        </button>
+        <button
+          onClick={() => {
+            void (async () => {
+              await exportTemplate();
+              toast.success("Modello scaricato");
+            })();
+          }}
+          className="flex w-full items-center gap-3 rounded-xl bg-surface px-4 py-3 text-sm"
+        >
+          <FileDown size={16} className="text-primary" /> Scarica modello vuoto
+        </button>
+        <p className="pt-1 text-[11px] text-muted-foreground">
+          Colonne richieste: Data, Categoria, Importo, Nota. Le righe non valide vengono ignorate.
         </p>
       </div>
+    );
+  };
+
+  /*
+   * DISPOSIZIONE (come Impostazioni di iPhone)
+   * In alto chi sei; poi gruppi di righe brevi dalle cose più usate alle più
+   * rare: la tua situazione, l'app, i dati; in fondo "Esci" a tendina.
+   * I dettagli si aprono in un foglio. Su computer: due colonne.
+   */
+  return (
+    <div className="space-y-5">
+      {/* pr-12 sul telefono: in alto a destra c'è la X della bolla. */}
+      <h1 className="pr-12 text-2xl font-semibold tracking-tight desk:pr-0">Profilo</h1>
+      {intestazione}
+      <div className="space-y-5 desk:grid desk:grid-cols-2 desk:items-start desk:gap-5 desk:space-y-0">
+        <div className="space-y-5">
+          {gruppoSituazione}
+          {gruppoApp}
+        </div>
+        <div className="space-y-5">
+          {gruppoDati}
+          {gruppoEsci}
+          <p className="pb-2 text-center text-[11px] text-muted-foreground">
+            Conti in Tasca · i dati sono legati al tuo account e disponibili su ogni dispositivo
+          </p>
+        </div>
+      </div>
+
+      <input
+        ref={fileRef}
+        type="file"
+        accept=".xlsx,.xls"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) void importa(f);
+          e.target.value = "";
+        }}
+      />
+
+      <BottomSheet open={foglio !== null} onClose={() => setFoglio(null)}>
+        {foglio && (
+          <div className="px-1 pb-2">
+            <h2 className="mb-4 text-base font-semibold">{titoli[foglio]}</h2>
+            {contenutoFoglio(foglio)}
+          </div>
+        )}
+      </BottomSheet>
 
       <ConfirmPopup
         open={confermaEsci}
@@ -542,18 +671,73 @@ export function ProfiloContenuto() {
         }}
       />
 
+      {/* Reimposta, conferma 1 di 2 */}
       <ConfirmPopup
         open={confermaReset}
         onClose={() => setConfermaReset(false)}
-        title="Sei sicuro di voler reimpostare l'app?"
-        description="Cancella spese, categorie, ricorrenti e profilo dal tuo account. L'operazione non è reversibile."
-        confirmLabel="Reimposta"
+        title="Reimpostare l'app?"
+        description="Verranno cancellati DEFINITIVAMENTE spese, categorie, ricorrenti, scadenze e profilo dal tuo account."
+        confirmLabel="Continua"
         onConfirm={() => {
           setConfermaReset(false);
-          reset();
-          toast.success("App reimpostata");
+          setParolaReset("");
+          setResetUltima(true);
         }}
       />
+
+      {/* Reimposta, conferma 2 di 2: scrivere la parola */}
+      <BottomSheet open={resetUltima} onClose={() => setResetUltima(false)}>
+        <form
+          className="space-y-4 px-1 pb-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (parolaReset.trim().toUpperCase() !== PAROLA_RESET) return;
+            setResetUltima(false);
+            setEsciAperto(false);
+            setAltroAperto(false);
+            reset();
+            toast.success("App reimpostata");
+          }}
+        >
+          <div className="flex items-start gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-danger/15 text-danger">
+              <TriangleAlert size={20} />
+            </span>
+            <div>
+              <h2 className="text-base font-semibold">Ultima conferma</h2>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Non si potrà tornare indietro. Per confermare scrivi{" "}
+                <span className="font-semibold text-foreground">{PAROLA_RESET}</span> qui sotto.
+              </p>
+            </div>
+          </div>
+          <input
+            autoFocus
+            value={parolaReset}
+            onChange={(e) => setParolaReset(e.target.value)}
+            placeholder={PAROLA_RESET}
+            autoCapitalize="characters"
+            autoComplete="off"
+            className="w-full rounded-xl border border-border bg-surface px-4 py-3 text-base tracking-widest outline-none focus:border-destructive"
+          />
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setResetUltima(false)}
+              className="flex-1 rounded-xl bg-surface-2 py-2.5 text-sm font-medium"
+            >
+              Annulla
+            </button>
+            <button
+              type="submit"
+              disabled={parolaReset.trim().toUpperCase() !== PAROLA_RESET}
+              className="flex-1 rounded-xl bg-destructive py-2.5 text-sm font-semibold text-destructive-foreground disabled:opacity-40"
+            >
+              Reimposta tutto
+            </button>
+          </div>
+        </form>
+      </BottomSheet>
     </div>
   );
 }
