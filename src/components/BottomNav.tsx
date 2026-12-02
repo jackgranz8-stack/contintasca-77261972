@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { Home, List, PieChart, Plus, User } from "lucide-react";
+import { CalendarClock, Home, List, PieChart, Plus } from "lucide-react";
+import { useApp } from "@/lib/store";
+import { attive, scadute } from "@/lib/scadenze";
 
 type Slot =
   { kind: "link"; to: string; label: string; icon: typeof Home } | { kind: "add"; label: string };
@@ -15,7 +17,8 @@ const slots: Slot[] = [
   { kind: "link", to: "/storico", label: "Storico", icon: List },
   { kind: "add", label: "Aggiungi spesa" },
   { kind: "link", to: "/budget", label: "Budget", icon: PieChart },
-  { kind: "link", to: "/profilo", label: "Profilo", icon: User },
+  // Il Profilo si apre dalla bolla in alto a destra (components/ProfiloBolla).
+  { kind: "link", to: "/scadenze", label: "Scadenze", icon: CalendarClock },
 ];
 
 const ADD_INDEX = slots.findIndex((s) => s.kind === "add");
@@ -48,6 +51,9 @@ export function BottomNav({ onAdd }: { onAdd: () => void }) {
   const dragIndexRef = useRef<number | null>(null);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [compact, setCompact] = useState(false);
+  // Pallino rosso sulle Scadenze quando ce n'è qualcuna già scaduta.
+  const { state } = useApp();
+  const ciSonoScadute = scadute(attive(state)).length > 0;
 
   const activeIndex = slots.findIndex((s) =>
     s.kind === "link" ? (s.to === "/" ? pathname === "/" : pathname.startsWith(s.to)) : false,
@@ -219,12 +225,20 @@ export function BottomNav({ onAdd }: { onAdd: () => void }) {
                 }`}
                 draggable={false}
               >
-                <Icon
-                  size={26}
-                  fill={active ? "currentColor" : "none"}
-                  strokeWidth={active ? 1.6 : 1.8}
-                  className={active ? "text-foreground" : "text-muted-foreground"}
-                />
+                <span className="relative">
+                  <Icon
+                    size={26}
+                    fill={active && slot.to !== "/scadenze" ? "currentColor" : "none"}
+                    strokeWidth={active ? (slot.to === "/scadenze" ? 2.2 : 1.6) : 1.8}
+                    className={active ? "text-foreground" : "text-muted-foreground"}
+                  />
+                  {slot.to === "/scadenze" && ciSonoScadute && (
+                    <span
+                      aria-label="Ci sono scadenze scadute"
+                      className="absolute -top-0.5 -right-1 h-2.5 w-2.5 rounded-full bg-danger ring-2 ring-[var(--nav-bg-solid)]"
+                    />
+                  )}
+                </span>
               </Link>
             </li>
           );

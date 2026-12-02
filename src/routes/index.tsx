@@ -1,7 +1,16 @@
 import { useMemo, useState } from "react";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { ArrowRight, Lightbulb, Receipt, Repeat, TrendingUp, Wallet, X } from "lucide-react";
+import {
+  ArrowRight,
+  CalendarClock,
+  Lightbulb,
+  Receipt,
+  Repeat,
+  TrendingUp,
+  Wallet,
+  X,
+} from "lucide-react";
 import { sum, totalsByCategory, txInMonth, useApp } from "@/lib/store";
 import {
   previsteByCategoria,
@@ -19,6 +28,7 @@ import {
   pct,
   barTone,
   uid,
+  spostaGiorni,
   todayISO,
 } from "@/lib/format";
 import { iconFor } from "@/lib/icons";
@@ -29,7 +39,10 @@ import { TrendBars } from "@/components/TrendBars";
 import { Donut } from "@/components/Donut";
 import { SwipeToDelete } from "@/components/SwipeToDelete";
 import { RiepilogoMese } from "@/components/RiepilogoMese";
+import { PagaScadenzaModal } from "@/components/ScadenzaModal";
+import type { Scadenza } from "@/lib/types";
 import { useIsDesktop } from "@/hooks/use-desktop";
+import { etichettaDistanza, prossimiEventi } from "@/lib/scadenze";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -59,6 +72,7 @@ function HomePage() {
   const [mese, setMese] = useState(currentMonth());
   const [catSel, setCatSel] = useState<string | "all">("all");
   const [openSwipeTipId, setOpenSwipeTipId] = useState<string | null>(null);
+  const [daPagare, setDaPagare] = useState<Scadenza | null>(null);
   // Mese del riepilogo aperto dal consiglio "Riepilogo di …" (null = chiuso).
   const [riepilogoMese, setRiepilogoMese] = useState<string | null>(null);
 
@@ -153,6 +167,16 @@ function HomePage() {
   const nome = state.profilo.nome.trim();
 
   // Solo su computer: gli ultimi movimenti registrati, nella colonna di destra.
+  /*
+   * Scadenze da pagare: solo quelle che scadono entro 2 giorni (o già
+   * scadute). Le ricorrenti e le spese future si registrano da sole, quindi
+   * qui non servono. Se non c'è niente, il riquadro non compare.
+   */
+  const limite = spostaGiorni(oggi, 2);
+  const inArrivo = prossimiEventi(state, oggi).filter(
+    (e) => e.tipo === "scadenza" && e.prossima && e.data <= limite,
+  );
+
   const ultimi = desk
     ? txRealizzate(state.transazioni, oggi)
         .slice()
@@ -214,8 +238,62 @@ function HomePage() {
       </section>
 
       {/* 2. Consigli intelligenti (+ su computer: ultimi movimenti) */}
-      {(tips.length > 0 || desk) && (
+      {(tips.length > 0 || desk || inArrivo.length > 0) && (
         <div className="space-y-4 desk:col-start-2 desk:row-span-2 desk:row-start-2">
+          {inArrivo.length > 0 && (
+            <section className="card-surface p-5">
+              <div className="mb-2 flex items-center gap-2">
+                <CalendarClock size={16} className="text-primary" />
+                <h2 className="text-sm font-semibold">Scadenze da pagare</h2>
+                <Link
+                  to="/scadenze"
+                  className="ml-auto flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
+                >
+                  Vedi tutto <ArrowRight size={12} />
+                </Link>
+              </div>
+              <ul className="divide-y divide-border">
+                {inArrivo.map((e) => {
+                  const c = state.categorie.find((x) => x.id === e.categoria);
+                  const Icon = iconFor(c?.icona ?? "wallet");
+                  const scaduta = e.data < oggi;
+                  return (
+                    <li key={e.chiave} className="flex items-center gap-3 py-2.5">
+                      <span
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
+                        style={{
+                          backgroundColor: `${c?.colore ?? "#9AA6A0"}22`,
+                          color: c?.colore ?? "#9AA6A0",
+                        }}
+                      >
+                        <Icon size={14} />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm">{e.nome}</p>
+                        <p
+                          className={`text-[11px] ${scaduta ? "text-danger" : "text-muted-foreground"}`}
+                        >
+                          {formatDay(e.data)} · {etichettaDistanza(e.data, oggi)}
+                        </p>
+                      </div>
+                      <span className="text-sm font-semibold">{eur(e.importo)}</span>
+                      <button
+                        type="button"
+                        onClick={() => setDaPagare(e.scadenza ?? null)}
+                        className={`rounded-lg px-2.5 py-1 text-xs font-medium ${
+                          scaduta
+                            ? "lime-fill"
+                            : "border border-border hover:border-primary hover:text-primary"
+                        }`}
+                      >
+                        Pagata
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
           {tips.length > 0 && (
             <section className="space-y-3">
               <div className="flex items-center gap-2">
@@ -567,6 +645,7 @@ function HomePage() {
         )}
       </section>
       <RiepilogoMese mese={riepilogoMese} onClose={() => setRiepilogoMese(null)} />
+      <PagaScadenzaModal scadenza={daPagare} onClose={() => setDaPagare(null)} />
     </div>
   );
 }
