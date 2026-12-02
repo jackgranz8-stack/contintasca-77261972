@@ -10,9 +10,11 @@ import { db } from "@/integrations/external/client";
  * - categoria: una descrizione e i nomi delle categorie;
  * - riepilogo: i TOTALI di un mese per categoria, mai le singole spese;
  * - analisi:   medie per categoria, confronto Istat e piano per il budget
- *              (già calcolati sul telefono), per scrivere i consigli.
+ *              (già calcolati sul telefono), per scrivere i consigli;
+ * - regola:    il nome di una scadenza e id e titoli della tabella delle
+ *              scadenze di legge, per scegliere quale voce corrisponde.
  */
-export type ModalitaAI = "domanda" | "spesa" | "categoria" | "riepilogo" | "analisi";
+export type ModalitaAI = "domanda" | "spesa" | "categoria" | "riepilogo" | "analisi" | "regola";
 
 export type EsitoAI = { ok: true; dati: unknown } | { ok: false; errore: string };
 
