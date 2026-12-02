@@ -14,6 +14,7 @@ import { Route as AuthRouteImport } from './routes/auth'
 import { Route as BudgetRouteImport } from './routes/budget'
 import { Route as ProfiloRouteImport } from './routes/profilo'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
+import { Route as ScadenzeRouteImport } from './routes/scadenze'
 import { Route as StoricoRouteImport } from './routes/storico'
 
 const IndexRoute = IndexRouteImport.update({
@@ -41,6 +42,11 @@ const ResetPasswordRoute = ResetPasswordRouteImport.update({
   path: '/reset-password',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ScadenzeRoute = ScadenzeRouteImport.update({
+  id: '/scadenze',
+  path: '/scadenze',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const StoricoRoute = StoricoRouteImport.update({
   id: '/storico',
   path: '/storico',
@@ -53,6 +59,7 @@ export interface FileRoutesByFullPath {
   '/budget': typeof BudgetRoute
   '/profilo': typeof ProfiloRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/scadenze': typeof ScadenzeRoute
   '/storico': typeof StoricoRoute
 }
 export interface FileRoutesByTo {
@@ -61,6 +68,7 @@ export interface FileRoutesByTo {
   '/budget': typeof BudgetRoute
   '/profilo': typeof ProfiloRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/scadenze': typeof ScadenzeRoute
   '/storico': typeof StoricoRoute
 }
 export interface FileRoutesById {
@@ -70,14 +78,28 @@ export interface FileRoutesById {
   '/budget': typeof BudgetRoute
   '/profilo': typeof ProfiloRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/scadenze': typeof ScadenzeRoute
   '/storico': typeof StoricoRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/auth' | '/budget' | '/profilo' | '/reset-password' | '/storico'
+    | '/'
+    | '/auth'
+    | '/budget'
+    | '/profilo'
+    | '/reset-password'
+    | '/scadenze'
+    | '/storico'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/auth' | '/budget' | '/profilo' | '/reset-password' | '/storico'
+  to:
+    | '/'
+    | '/auth'
+    | '/budget'
+    | '/profilo'
+    | '/reset-password'
+    | '/scadenze'
+    | '/storico'
   id:
     | '__root__'
     | '/'
@@ -85,6 +107,7 @@ export interface FileRouteTypes {
     | '/budget'
     | '/profilo'
     | '/reset-password'
+    | '/scadenze'
     | '/storico'
   fileRoutesById: FileRoutesById
 }
@@ -94,6 +117,7 @@ export interface RootRouteChildren {
   BudgetRoute: typeof BudgetRoute
   ProfiloRoute: typeof ProfiloRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
+  ScadenzeRoute: typeof ScadenzeRoute
   StoricoRoute: typeof StoricoRoute
 }
 
@@ -134,6 +158,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ResetPasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/scadenze': {
+      id: '/scadenze'
+      path: '/scadenze'
+      fullPath: '/scadenze'
+      preLoaderRoute: typeof ScadenzeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/storico': {
       id: '/storico'
       path: '/storico'
@@ -150,6 +181,7 @@ const rootRouteChildren: RootRouteChildren = {
   BudgetRoute: BudgetRoute,
   ProfiloRoute: ProfiloRoute,
   ResetPasswordRoute: ResetPasswordRoute,
+  ScadenzeRoute: ScadenzeRoute,
   StoricoRoute: StoricoRoute,
 }
 export const routeTree = rootRouteImport

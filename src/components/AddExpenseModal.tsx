@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { toast } from "sonner";
-import { ArrowUp, Loader2, Repeat, Sparkles, X } from "lucide-react";
+import { ArrowUp, CalendarClock, Loader2, Receipt, Repeat, Sparkles, X } from "lucide-react";
 import { useApp } from "@/lib/store";
 import { iconFor } from "@/lib/icons";
 import { formatDay, spostaGiorni, todayISO, uid } from "@/lib/format";
@@ -16,6 +16,9 @@ import { BottomSheet } from "./BottomSheet";
 import { CHIUSURA_RITARDATA_MS, SuggerimentiDescrizione } from "./SuggerimentiDescrizione";
 import { ConfirmPopup } from "./ConfirmPopup";
 import { useIsDesktop } from "@/hooks/use-desktop";
+import { TrasformaIn } from "./TrasformaIn";
+import { RicorrenteForm, ScadenzaForm } from "./ScadenzaModal";
+import type { Rif } from "@/lib/trasforma";
 
 /**
  * Riporta la pagina in cima dopo che si è aperta la tastiera.
@@ -56,19 +59,46 @@ const MARGINE_ALTO_CORPO = 6;
  */
 const SUGGERIMENTI_MAX = 3;
 
+/**
+ * I tipi di inserimento. La Spesa usa questo foglio (con una data futura
+ * resta una spesa normale, che compare fra le spese in arrivo e a calendario);
+ * Ricorrente e Scadenza mostrano, dentro lo stesso foglio, i loro moduli
+ * dedicati (components/ScadenzaModal.tsx). Si passa da uno all'altro con le
+ * linguette in alto, portandosi dietro importo, descrizione e categoria.
+ */
+export type TipoInserimento = "spesa" | "ricorrente" | "scadenza";
+
+const TIPI_INSERIMENTO: { id: TipoInserimento; label: string; icon: typeof Repeat }[] = [
+  { id: "spesa", label: "Spesa", icon: Receipt },
+  { id: "ricorrente", label: "Ricorrente", icon: Repeat },
+  { id: "scadenza", label: "Scadenza", icon: CalendarClock },
+];
+
 export function AddExpenseModal({
   open,
   onClose,
   edit = null,
   preset = null,
+  onTrasformata,
+  tipoIniziale = "spesa",
+  dataIniziale = null,
 }: {
   open: boolean;
   onClose: () => void;
   edit?: Transaction | null;
+  /** Dopo "Trasforma in": riceve il nuovo oggetto, per aprirne la modifica. */
+  onTrasformata?: (nuovo: Rif) => void;
   /** Precompilazione (es. duplica transazione) senza collegarsi a una spesa esistente. */
   preset?: Pick<Transaction, "importo" | "categoria" | "nota"> | null;
+  /** Tipo già scelto all'apertura (es. dal pulsante "Scadenza"): si può cambiare. */
+  tipoIniziale?: TipoInserimento;
+  /** Data già impostata all'apertura (es. doppio clic sul calendario). */
+  dataIniziale?: string | null;
 }) {
   const { state, addTransaction, updateTransaction, update } = useApp();
+  const [tipo, setTipo] = useState<TipoInserimento>(tipoIniziale);
+  /* Ogni cambio di tipo ricrea il modulo dedicato con i valori aggiornati. */
+  const [giroTipo, setGiroTipo] = useState(0);
   const [importo, setImporto] = useState("");
   const [categoria, setCategoria] = useState("");
   /*
@@ -143,6 +173,7 @@ export function AddExpenseModal({
     aParoleRef.current = false;
     setFrase("");
     setLettura({ fase: "pronto" });
+    setTipo(edit ? "spesa" : tipoIniziale);
 
     if (edit) {
       setImporto(String(edit.importo).replace(".", ","));
@@ -188,7 +219,7 @@ export function AddExpenseModal({
     } else {
       setImporto("");
       setNota("");
-      setData(todayISO());
+      setData(dataIniziale ?? todayISO());
       setCategoria(state.categorie[0]?.id ?? "");
       categoriaDecisa.current = false;
       setRipeti(false);
@@ -200,6 +231,8 @@ export function AddExpenseModal({
         fine: null,
       });
     }
+    // tipoIniziale e dataIniziale contano solo all'apertura.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, edit, preset, state.categorie, state.ricorrenti]);
 
   /*
@@ -434,6 +467,8 @@ export function AddExpenseModal({
   };
 
   const salva = () => {
+    // Ricorrente e Scadenza hanno il loro modulo, con il suo pulsante.
+    if (!edit && (tipo === "ricorrente" || tipo === "scadenza")) return;
     if (!Number.isFinite(valore) || valore <= 0) {
       toast.error("Inserisci un importo valido");
       return;
@@ -489,6 +524,8 @@ export function AddExpenseModal({
   // la trova, pensando che l'app non l'abbia salvata.
   const isFutura = data > todayISO();
 
+  const cambiaData = (v: string) => setData(v);
+
   /*
    * SU COMPUTER: Ctrl+Invio (Cmd+Invio su Mac) salva da qualunque campo,
    * senza dover prendere il mouse. Il riferimento tiene sempre l'ultima
@@ -508,6 +545,92 @@ export function AddExpenseModal({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open, desk, confermaStop]);
+
+  /*
+   * Cambio di tipo: Ricorrente e Scadenza aprono il loro modulo con i valori
+   * già scritti; tornando a Spesa si ritrova il foglio com'era.
+   */
+  const scegliTipo = (t: TipoInserimento) => {
+    setTipo(t);
+    setGiroTipo((n) => n + 1);
+    setCampo(null);
+  };
+  const moduloDedicato = !edit && (tipo === "ricorrente" || tipo === "scadenza");
+  const valoriPerModulo = {
+    nome: nota.trim(),
+    // Virgola come separatore: i moduli dedicati leggono il punto come migliaia.
+    importo: importo.trim().replace(".", ","),
+    categoria,
+    data,
+  };
+
+  const linguette = !edit && (
+    <div
+      role="tablist"
+      aria-label="Tipo di spesa"
+      className="mb-3 grid shrink-0 grid-cols-3 gap-1 rounded-2xl bg-surface-2 p-1"
+    >
+      {TIPI_INSERIMENTO.map((t) => {
+        const Icon = t.icon;
+        const attivo = tipo === t.id;
+        return (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={attivo}
+            onClick={() => scegliTipo(t.id)}
+            className={`flex items-center justify-center gap-1.5 rounded-xl px-1 py-2 text-xs ${
+              attivo
+                ? "bg-popover font-semibold text-foreground shadow-sm"
+                : "text-muted-foreground"
+            }`}
+          >
+            <Icon size={14} className={attivo ? "text-primary" : ""} />
+            {t.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  if (moduloDedicato) {
+    return (
+      <BottomSheet open={open} onClose={onClose} fullScreen>
+        <div className="mb-2 flex shrink-0 items-center justify-between">
+          <h2 className="text-base font-semibold">
+            {tipo === "scadenza" ? "Nuova scadenza" : "Nuova spesa ricorrente"}
+          </h2>
+          <button
+            onClick={onClose}
+            className="rounded-full bg-surface-2 p-2 text-muted-foreground"
+            aria-label="Chiudi"
+          >
+            <X size={18} />
+          </button>
+        </div>
+        {linguette}
+        <div className="no-scrollbar -mx-5 min-h-0 flex-1 overflow-y-auto overscroll-contain pb-2">
+          {tipo === "scadenza" ? (
+            <ScadenzaForm
+              key={giroTipo}
+              edit={null}
+              iniziale={valoriPerModulo}
+              onDone={onClose}
+              intestazione={false}
+            />
+          ) : (
+            <RicorrenteForm
+              key={giroTipo}
+              iniziale={valoriPerModulo}
+              onDone={onClose}
+              intestazione={false}
+            />
+          )}
+        </div>
+      </BottomSheet>
+    );
+  }
 
   return (
     <BottomSheet open={open} onClose={onClose} fullScreen>
@@ -551,6 +674,8 @@ export function AddExpenseModal({
           </button>
         </div>
       </div>
+
+      {linguette}
 
       {/*
        * Fascia che scorre. "min-h-0" serve perché in un contenitore flex un
@@ -803,7 +928,7 @@ export function AddExpenseModal({
                 <button
                   key={d.value}
                   type="button"
-                  onClick={() => setData(d.value)}
+                  onClick={() => cambiaData(d.value)}
                   className={`shrink-0 rounded-full border px-3.5 py-2 text-xs ${
                     data === d.value
                       ? "border-primary bg-surface-2 font-semibold"
@@ -816,7 +941,7 @@ export function AddExpenseModal({
               <input
                 type="date"
                 value={data}
-                onChange={(e) => setData(e.target.value)}
+                onChange={(e) => cambiaData(e.target.value)}
                 className="chip shrink-0 bg-surface outline-none"
               />
             </div>
@@ -858,6 +983,17 @@ export function AddExpenseModal({
           </div>
         </div>
       </div>
+
+      {edit && (
+        <div className="shrink-0 pt-3">
+          <TrasformaIn
+            da={{ tipo: "transazione", id: edit.id }}
+            onChiudi={onClose}
+            onFatto={onTrasformata}
+            nota="Per spostarla nel futuro (o riportarla a oggi) basta cambiarle la data."
+          />
+        </div>
+      )}
 
       <div
         /*

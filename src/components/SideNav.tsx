@@ -1,15 +1,17 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Home, List, PieChart, Plus, User } from "lucide-react";
+import { CalendarClock, Home, List, PieChart, Plus, User } from "lucide-react";
 
 /**
- * Le stesse quattro sezioni della barra in basso del telefono, con il numero
+ * Le sezioni della barra in basso del telefono più Scadenze (per ora solo su
+ * computer), con il numero
  * da premere sulla tastiera per raggiungerle (vedi le scorciatoie in AppShell).
  */
 const voci = [
   { to: "/", label: "Home", icon: Home, tasto: "1" },
   { to: "/storico", label: "Storico", icon: List, tasto: "2" },
   { to: "/budget", label: "Budget", icon: PieChart, tasto: "3" },
-  { to: "/profilo", label: "Profilo", icon: User, tasto: "4" },
+  { to: "/scadenze", label: "Scadenze", icon: CalendarClock, tasto: "4" },
+  { to: "/profilo", label: "Profilo", icon: User, tasto: "5" },
 ] as const;
 
 /**
@@ -31,16 +33,17 @@ export function SideNav({ onAdd }: { onAdd: () => void }) {
         <span className="text-[15px] font-semibold tracking-tight">Conti in Tasca</span>
       </div>
 
+      {/* Il "+" verde, come al centro della barra del telefono: apre sempre lo
+          stesso foglio, dove si sceglie se è una spesa, una
+          ricorrente o una scadenza. */}
       <button
         type="button"
         onClick={onAdd}
-        className="lime-fill float-shadow mb-6 flex w-full items-center gap-2 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition-transform active:scale-[0.98]"
+        aria-label="Nuova spesa"
+        title="Nuova spesa (tasto N)"
+        className="lime-fill float-shadow mb-6 flex h-11 w-full items-center justify-center rounded-xl transition-transform active:scale-[0.98]"
       >
-        <Plus size={18} strokeWidth={2.6} />
-        Nuova spesa
-        <kbd className="ml-auto rounded-md bg-black/10 px-1.5 py-0.5 font-sans text-[11px] font-semibold">
-          N
-        </kbd>
+        <Plus size={24} strokeWidth={2.8} />
       </button>
 
       <nav>
@@ -76,8 +79,8 @@ export function SideNav({ onAdd }: { onAdd: () => void }) {
       </nav>
 
       <p className="mt-auto px-2 text-[11px] leading-relaxed text-muted-foreground">
-        Scorciatoie: <span className="font-medium text-foreground">N</span> nuova spesa ·{" "}
-        <span className="font-medium text-foreground">1–4</span> sezioni ·{" "}
+        Scorciatoie: <span className="font-medium text-foreground">N</span> nuovo ·{" "}
+        <span className="font-medium text-foreground">1–5</span> sezioni ·{" "}
         <span className="font-medium text-foreground">Esc</span> chiudi
       </p>
     </aside>

@@ -21,7 +21,6 @@ import {
 import { EditRecurringModal } from "@/components/EditRecurringModal";
 import { EditCategoryModal } from "@/components/EditCategoryModal";
 import { SwipeToDelete } from "@/components/SwipeToDelete";
-import { DESKTOP_QUERY } from "@/hooks/use-desktop";
 import { ConfirmPopup } from "@/components/ConfirmPopup";
 
 export const Route = createFileRoute("/budget")({
@@ -65,10 +64,7 @@ function BudgetPage() {
     giornoSettimana: new Date().getDay(),
     fine: null,
   });
-  // Su computer c'è spazio: le ricorrenti partono già aperte nella colonna di destra.
-  const [ricorrentiAperte, setRicorrentiAperte] = useState(
-    () => typeof window !== "undefined" && window.matchMedia(DESKTOP_QUERY).matches,
-  );
+  const [ricorrentiAperte, setRicorrentiAperte] = useState(false);
 
   const [editingNomeCat, setEditingNomeCat] = useState(false);
   const [ricEdit, setRicEdit] = useState<string | null>(null);
@@ -163,8 +159,10 @@ function BudgetPage() {
   /*
    * DISPOSIZIONE
    * Telefono: una colonna. Computer: in alto i due riquadri di riepilogo
-   * affiancati; sotto, a sinistra le categorie (con "Aggiungi categoria") e a
-   * destra le spese ricorrenti. L'ordine nel codice resta quello del telefono.
+   * affiancati; sotto le categorie su due colonne e "Aggiungi categoria".
+   * Le spese ricorrenti su computer stanno nella sezione Scadenze (qui sono
+   * nascoste); sul telefono restano qui. L'ordine nel codice resta quello
+   * del telefono.
    */
   return (
     <div className="space-y-4 desk:grid desk:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] desk:items-start desk:gap-5 desk:space-y-0">
@@ -213,8 +211,8 @@ function BudgetPage() {
         />
       )}
 
-      <div className="space-y-4">
-        <div className="space-y-2">
+      <div className="space-y-4 desk:col-span-2">
+        <div className="space-y-2 desk:grid desk:grid-cols-2 desk:gap-3 desk:space-y-0">
           {state.categorie.map((c) => {
             const Icon = iconFor(c.icona);
             const speso = spesiMese.get(c.id) ?? 0;
@@ -382,7 +380,8 @@ function BudgetPage() {
       {/* Vetro invece della scheda piena delle categorie: le ricorrenti non
           sono "una categoria in più", sono un meccanismo che agisce su tutte.
           Il materiale diverso lo dice senza bisogno di spiegarlo. */}
-      <section className="glass-card overflow-hidden">
+      {/* Su computer le ricorrenti si gestiscono nella sezione Scadenze. */}
+      <section className="glass-card overflow-hidden desk:hidden">
         <button
           onClick={() => setRicorrentiAperte((v) => !v)}
           className="flex w-full items-center gap-3 px-4 py-3.5 text-left"

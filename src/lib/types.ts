@@ -13,6 +13,30 @@ export type Transaction = {
   data: string; // YYYY-MM-DD
   nota: string;
   ricorrenteId?: string | null;
+  /** Scadenza da cui è nata la spesa ("Segna come pagata"), se c'è. */
+  scadenzaId?: string | null;
+};
+
+/**
+ * Una scadenza: bollo, assicurazione, revisione, IMU, documenti...
+ * Non si registra da sola come le ricorrenti: l'utente la segna pagata.
+ * Vedi lib/scadenze.ts.
+ */
+export type Scadenza = {
+  id: string;
+  nome: string;
+  categoria: string;
+  /** Importo previsto; quello vero si conferma quando la si segna pagata. */
+  importo: number;
+  /** Prossima data in cui scade (YYYY-MM-DD). */
+  data: string;
+  /** Ogni quanti mesi si ripete: null = una tantum, 12 = ogni anno. */
+  ogniMesi: number | null;
+  /** Quanti giorni prima avvisare (per i promemoria). */
+  preavviso: number;
+  nota: string;
+  /** Una tantum già pagata: resta salvata ma esce dalle liste. */
+  archiviata: boolean;
 };
 
 /** Unità della cadenza di una spesa ricorrente. */
@@ -102,6 +126,8 @@ export type AppState = {
   categorie: Category[];
   transazioni: Transaction[];
   ricorrenti: Recurring[];
+  /** Facoltativo: gli stati salvati prima delle scadenze non lo hanno. */
+  scadenze?: Scadenza[];
   profilo: Profile;
   consigliIgnorati: string[];
 };
@@ -169,6 +195,7 @@ export function initialState(): AppState {
     categorie: [],
     transazioni: [],
     ricorrenti: [],
+    scadenze: [],
     profilo: emptyProfile(),
     consigliIgnorati: [],
   };

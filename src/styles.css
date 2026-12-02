@@ -1025,6 +1025,25 @@
   html {
     scrollbar-width: thin;
   }
+
+  /*
+   * LEGGEREZZA SU COMPUTER
+   * Uno schermo da computer ha molti più pixel di un telefono: sfocature a
+   * tutto schermo e ombre morbide costano molto da disegnare, soprattutto se
+   * il browser lavora senza scheda grafica. Qui le si alleggerisce:
+   * - lo sfondo dietro le finestre si scurisce senza sfocare;
+   * - le schede hanno un'ombra corta invece dell'alone largo.
+   */
+  [data-overlay] .backdrop-blur-sm,
+  .backdrop-blur-sm {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .card-surface,
+  .card-hero {
+    box-shadow: 0 1px 2px oklch(0 0 0 / 0.08);
+  }
 }
 
 /*
