@@ -6,7 +6,11 @@ import { useApp } from "@/lib/store";
 import { iconFor } from "@/lib/icons";
 import { formatDay, spostaGiorni, todayISO, uid } from "@/lib/format";
 import { dataInizioSettimanale, fromISO, giornoRicorrenzaDa } from "@/lib/ricorrenze";
-import { categoriaPerDescrizione, suggerimentiDescrizione } from "@/lib/descrizioni";
+import {
+  categoriaPerDescrizione,
+  fontiDescrizioni,
+  suggerimentiDescrizione,
+} from "@/lib/descrizioni";
 import { RecurrenceFields, type RegoleRicorrenza } from "./RecurrenceFields";
 import type { Transaction } from "@/lib/types";
 import { categoriePerAI, chiamaAI } from "@/lib/ai";
@@ -277,8 +281,8 @@ export function AddExpenseModal({
   );
 
   const suggerimenti = useMemo(
-    () => suggerimentiDescrizione(state.transazioni, nota, SUGGERIMENTI_MAX),
-    [state.transazioni, nota],
+    () => suggerimentiDescrizione(fontiDescrizioni(state), nota, SUGGERIMENTI_MAX),
+    [state, nota],
   );
 
   /*
@@ -296,8 +300,9 @@ export function AddExpenseModal({
    */
   const proponiCategoria = (testo: string) => {
     if (categoriaDecisa.current) return;
+    // Impara anche dai nomi di ricorrenti e scadenze (lib/descrizioni.ts).
     const proposta = categoriaPerDescrizione(
-      state.transazioni,
+      fontiDescrizioni(state),
       testo,
       state.categorie.map((c) => c.id),
     );

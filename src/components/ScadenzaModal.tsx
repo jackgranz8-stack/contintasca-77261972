@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Check, X } from "lucide-react";
+import { Check, Sparkles, X } from "lucide-react";
 import { useApp } from "@/lib/store";
 import { iconFor } from "@/lib/icons";
 import { eur, formatDay, todayISO } from "@/lib/format";
@@ -9,6 +9,7 @@ import { dataInizioSettimanale, giornoRicorrenzaDa, giornoRicorrenzaOggi } from 
 import { RecurrenceFields, type RegoleRicorrenza } from "./RecurrenceFields";
 import type { Scadenza } from "@/lib/types";
 import { BottomSheet } from "./BottomSheet";
+import { useCategoriaAutomatica } from "@/hooks/use-categoria-automatica";
 import { TrasformaIn } from "./TrasformaIn";
 import type { Rif } from "@/lib/trasforma";
 
@@ -57,6 +58,8 @@ export function ScadenzaForm({
   const [categoria, setCategoria] = useState(
     edit?.categoria ?? iniziale?.categoria ?? state.categorie[0]?.id ?? "",
   );
+  // Categoria proposta dal nome (storico di spese, ricorrenti e scadenze, poi AI).
+  const auto = useCategoriaAutomatica(setCategoria, !!edit);
   const [ogniMesi, setOgniMesi] = useState<number | null>(edit ? edit.ogniMesi : 12);
   const [preavviso, setPreavviso] = useState(edit?.preavviso ?? 7);
   const [nota, setNota] = useState(edit?.nota ?? "");
@@ -124,6 +127,7 @@ export function ScadenzaForm({
             setNome(e.target.value);
             setErrore("");
           }}
+          onBlur={(e) => auto.proponi(e.target.value)}
           placeholder="Bollo auto, assicurazione, IMU…"
           className={campoCls}
         />
@@ -203,7 +207,14 @@ export function ScadenzaForm({
       </div>
 
       <div>
-        <span className={etichettaCls}>Categoria</span>
+        <span className={etichettaCls}>
+          Categoria
+          {auto.daAI && (
+            <span className="ml-1.5 inline-flex items-center gap-1 text-primary">
+              <Sparkles size={11} /> suggerita dall&apos;AI
+            </span>
+          )}
+        </span>
         <div className="flex flex-wrap gap-2">
           {state.categorie.map((c) => {
             const Icon = iconFor(c.icona);
@@ -213,7 +224,7 @@ export function ScadenzaForm({
                 key={c.id}
                 type="button"
                 onClick={() => {
-                  setCategoria(c.id);
+                  auto.scegliAMano(c.id);
                   setErrore("");
                 }}
                 className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs ${
@@ -344,6 +355,8 @@ export function RicorrenteForm({
   const [nome, setNome] = useState(iniziale?.nome ?? "");
   const [importo, setImporto] = useState(iniziale?.importo ?? "");
   const [categoria, setCategoria] = useState(iniziale?.categoria ?? state.categorie[0]?.id ?? "");
+  // Categoria proposta dal nome (storico di spese, ricorrenti e scadenze, poi AI).
+  const auto = useCategoriaAutomatica(setCategoria);
   const [regole, setRegole] = useState<RegoleRicorrenza>(() => regoleDa(data));
   const [errore, setErrore] = useState("");
 
@@ -412,6 +425,7 @@ export function RicorrenteForm({
               setNome(e.target.value);
               setErrore("");
             }}
+            onBlur={(e) => auto.proponi(e.target.value)}
             placeholder="Affitto, Netflix, palestra…"
             className={campoCls}
           />
@@ -440,7 +454,14 @@ export function RicorrenteForm({
       </div>
 
       <div>
-        <span className={etichettaCls}>Categoria</span>
+        <span className={etichettaCls}>
+          Categoria
+          {auto.daAI && (
+            <span className="ml-1.5 inline-flex items-center gap-1 text-primary">
+              <Sparkles size={11} /> suggerita dall&apos;AI
+            </span>
+          )}
+        </span>
         <div className="flex flex-wrap gap-2">
           {state.categorie.map((c) => {
             const Icon = iconFor(c.icona);
@@ -450,7 +471,7 @@ export function RicorrenteForm({
                 key={c.id}
                 type="button"
                 onClick={() => {
-                  setCategoria(c.id);
+                  auto.scegliAMano(c.id);
                   setErrore("");
                 }}
                 className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs ${
