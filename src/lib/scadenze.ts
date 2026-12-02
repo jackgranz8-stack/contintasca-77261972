@@ -137,8 +137,8 @@ export function raggruppa(lista: Scadenza[], oggi = todayISO()): GruppoScadenze[
 }
 
 /** Ripetizioni proposte: coprono bollo, assicurazioni, IMU, revisione, documenti. */
-export const RIPETIZIONI: (number | null)[] = [null, 1, 2, 3, 4, 6, 12, 24, 36, 60, 120];
-export const PREAVVISI = [0, 1, 3, 7, 14, 30, 60];
+export const RIPETIZIONI: (number | null)[] = [null, 1, 2, 3, 4, 6, 12, 24, 36, 48, 60, 72, 120];
+export const PREAVVISI = [0, 1, 3, 7, 14, 30, 60, 90];
 
 /** "Il giorno stesso", "1 giorno prima", "7 giorni prima". */
 export const etichettaPreavviso = (g: number) =>

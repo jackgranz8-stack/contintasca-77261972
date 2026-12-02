@@ -11,6 +11,9 @@
 //              Nessuna singola spesa, nessuna descrizione.
 //   analisi    medie per categoria, confronto con la media Istat e piano per
 //              il budget, già calcolati dall'app → sintesi e consigli.
+//   regola     nome di una scadenza + id e titoli della tabella delle scadenze
+//              di legge dell'app → quale voce corrisponde (o nessuna). Le
+//              regole vere restano nell'app: qui arrivano solo i titoli.
 //
 // Il modello è gratuito su Groq. La funzione accetta solo utenti con accesso
 // all'app (controlla da sola il token, quindi funziona sia con "Verify JWT"
@@ -119,6 +122,11 @@ Rispondi con UN SOLO oggetto JSON: {"categoria": id | null}
 Usa solo gli id delle categorie date. Se nessuna è davvero adatta, o la descrizione non dice nulla, rispondi {"categoria": null}.
 Ragiona come un italiano: "Esselunga", "Conad" = spesa alimentare; "Eni", "pieno" = auto/carburante; "Enel", "bolletta luce" = bollette; "farmacia" = salute; "Netflix", "Spotify" = svago o abbonamenti se esiste.`;
 
+const ISTRUZIONI_REGOLA = `Ricevi il nome di una scadenza personale e un elenco di voci (id e titolo) di scadenze previste dalla legge italiana.
+Rispondi con UN SOLO oggetto JSON: {"regola": id | null}
+Scegli la voce solo se il nome indica chiaramente quella scadenza; altrimenti {"regola": null}. Usa solo gli id dati.
+Esempi: "tagliando ministeriale Panda" = revisione; "rinnovo documento" = carta d'identità solo se non c'è altro indizio; "assicurazione casa" = null; "bollo Panda" = bollo auto.`;
+
 const ISTRUZIONI_RIEPILOGO = `Sei un consulente di finanza personale, pratico e gentile, che parla italiano in modo semplice.
 Ricevi i TOTALI di un mese di spese di una persona (per categoria, con media dei mesi precedenti e budget) e scrivi 2 o 3 consigli concreti.
 Rispondi con UN SOLO oggetto JSON: {"consigli": [{"titolo": string, "testo": string}]}
@@ -143,7 +151,7 @@ Regole:
 - La media italiana è un riferimento, non un obiettivo: chi spende meno non deve spendere di più.
 - Niente investimenti, prestiti o prodotti finanziari.`;
 
-type Modalita = "domanda" | "spesa" | "categoria" | "riepilogo" | "analisi";
+type Modalita = "domanda" | "spesa" | "categoria" | "riepilogo" | "analisi" | "regola";
 
 function testoBreve(v: unknown, max = MAX_TESTO): string {
   return typeof v === "string" ? v.trim().slice(0, max) : "";
@@ -207,6 +215,25 @@ function preparaRichiesta(
         maxToken: 40,
       };
     }
+    case "regola": {
+      const descrizione = testoBreve(body.descrizione, 80);
+      if (!descrizione) return { errore: "Descrizione vuota" };
+      const regole = Array.isArray(body.regole) ? body.regole.slice(0, 40) : [];
+      const elenco = regole
+        .map((r) => {
+          const v = r as { id?: unknown; titolo?: unknown };
+          return `${testoBreve(v.id, 40)}: ${testoBreve(v.titolo, 60)}`;
+        })
+        .filter((riga) => riga.length > 2)
+        .join("\n");
+      if (!elenco) return { errore: "Elenco vuoto" };
+      return {
+        sistema: ISTRUZIONI_REGOLA,
+        utente: `Voci:\n${elenco}\nNome della scadenza: ${descrizione}`,
+        temperatura: 0,
+        maxToken: 40,
+      };
+    }
     case "analisi": {
       const dati = JSON.stringify(body.dati ?? null);
       if (!body.dati || dati.length > MAX_DATI_RIEPILOGO) return { errore: "Dati non validi" };
@@ -256,7 +283,7 @@ Deno.serve(async (req) => {
   }
 
   const modalita = body.modalita as Modalita;
-  if (!["domanda", "spesa", "categoria", "riepilogo", "analisi"].includes(modalita)) {
+  if (!["domanda", "spesa", "categoria", "riepilogo", "analisi", "regola"].includes(modalita)) {
     return json({ errore: "Modalità non valida" }, 400);
   }
   const richiesta = preparaRichiesta(modalita, body);

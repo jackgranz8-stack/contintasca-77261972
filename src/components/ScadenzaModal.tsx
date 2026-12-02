@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Check, Sparkles, X } from "lucide-react";
 import { useApp } from "@/lib/store";
@@ -12,6 +12,9 @@ import { BottomSheet } from "./BottomSheet";
 import { useCategoriaAutomatica } from "@/hooks/use-categoria-automatica";
 import { TrasformaIn } from "./TrasformaIn";
 import { Campi730, useCampi730 } from "./Campi730";
+import { SuggerimentoLegge } from "./SuggerimentoLegge";
+import { regolaPerNome, type RegolaDiLegge } from "@/lib/scadenzeDiLegge";
+import { regolaDaAI } from "@/lib/regolaAI";
 import type { Rif } from "@/lib/trasforma";
 
 const campoCls =
@@ -65,6 +68,21 @@ export function ScadenzaForm({
   const [preavviso, setPreavviso] = useState(edit?.preavviso ?? 7);
   const [nota, setNota] = useState(edit?.nota ?? "");
   const [errore, setErrore] = useState("");
+
+  // Scadenza di legge: prima le parole della tabella (subito, mentre si
+  // scrive), poi, lasciando il campo, l'AI che sceglie fra le voci della tabella.
+  const regolaLocale = useMemo(() => regolaPerNome(nome), [nome]);
+  const [regolaAI, setRegolaAI] = useState<{ nome: string; regola: RegolaDiLegge } | null>(null);
+  const [nascosta, setNascosta] = useState<string | null>(null);
+  const regolaLegge =
+    regolaLocale ?? (regolaAI && regolaAI.nome === nome.trim() ? regolaAI.regola : null);
+  const cercaConAI = (testo: string) => {
+    const t = testo.trim();
+    if (regolaPerNome(t) || t.length < 4) return;
+    void regolaDaAI(t).then((r) => {
+      if (r) setRegolaAI({ nome: t, regola: r });
+    });
+  };
 
   const salva = () => {
     const n = nome.trim();
@@ -128,11 +146,31 @@ export function ScadenzaForm({
             setNome(e.target.value);
             setErrore("");
           }}
-          onBlur={(e) => auto.proponi(e.target.value)}
+          onBlur={(e) => {
+            auto.proponi(e.target.value);
+            cercaConAI(e.target.value);
+          }}
           placeholder="Bollo auto, assicurazione, IMU…"
           className={campoCls}
         />
       </div>
+
+      {regolaLegge && regolaLegge.id !== nascosta && (
+        <SuggerimentoLegge
+          key={regolaLegge.id}
+          regola={regolaLegge}
+          daAI={!regolaLocale}
+          onChiudi={() => setNascosta(regolaLegge.id)}
+          onApplica={(v) => {
+            setOgniMesi(v.ogniMesi);
+            setPreavviso(v.preavviso);
+            if (v.data) setData(v.data);
+            if (v.importo !== null && importo.trim() === "")
+              setImporto(String(v.importo).replace(".", ","));
+            setErrore("");
+          }}
+        />
+      )}
 
       <div className="grid grid-cols-2 gap-3">
         <div>
