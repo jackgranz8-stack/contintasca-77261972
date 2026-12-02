@@ -9,6 +9,8 @@ import { dataInizioSettimanale, giornoRicorrenzaOggi } from "@/lib/ricorrenze";
 import { RecurrenceFields, type RegoleRicorrenza } from "./RecurrenceFields";
 import type { Scadenza } from "@/lib/types";
 import { BottomSheet } from "./BottomSheet";
+import { TrasformaIn } from "./TrasformaIn";
+import type { Rif } from "@/lib/trasforma";
 
 /** Ripetizioni proposte: coprono bollo, assicurazioni, IMU, revisione, documenti. */
 const RIPETIZIONI: (number | null)[] = [null, 1, 2, 3, 4, 6, 12, 24, 36, 60, 120];
@@ -32,12 +34,15 @@ export function ScadenzaModal({
   edit,
   dataIniziale,
   onDelete,
+  onTrasformata,
 }: {
   open: boolean;
   onClose: () => void;
   edit: Scadenza | null;
   dataIniziale?: string | null;
   onDelete?: (id: string) => void;
+  /** Dopo "Trasforma in": riceve il nuovo oggetto, per aprirne la modifica. */
+  onTrasformata?: (nuovo: Rif) => void;
 }) {
   const { state, addScadenza, updateScadenza } = useApp();
   const [nome, setNome] = useState("");
@@ -254,6 +259,15 @@ export function ScadenzaModal({
         </div>
 
         {errore && <p className="text-xs text-danger">{errore}</p>}
+
+        {edit && (
+          <TrasformaIn
+            da={{ tipo: "scadenza", id: edit.id }}
+            scadenza={edit}
+            onChiudi={onClose}
+            onFatto={onTrasformata}
+          />
+        )}
 
         <div className="flex gap-2 pt-1">
           {edit && onDelete && (

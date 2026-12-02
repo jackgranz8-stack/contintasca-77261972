@@ -16,6 +16,8 @@ import { BottomSheet } from "./BottomSheet";
 import { CHIUSURA_RITARDATA_MS, SuggerimentiDescrizione } from "./SuggerimentiDescrizione";
 import { ConfirmPopup } from "./ConfirmPopup";
 import { useIsDesktop } from "@/hooks/use-desktop";
+import { TrasformaIn } from "./TrasformaIn";
+import type { Rif } from "@/lib/trasforma";
 
 /**
  * Riporta la pagina in cima dopo che si è aperta la tastiera.
@@ -61,10 +63,13 @@ export function AddExpenseModal({
   onClose,
   edit = null,
   preset = null,
+  onTrasformata,
 }: {
   open: boolean;
   onClose: () => void;
   edit?: Transaction | null;
+  /** Dopo "Trasforma in": riceve il nuovo oggetto, per aprirne la modifica. */
+  onTrasformata?: (nuovo: Rif) => void;
   /** Precompilazione (es. duplica transazione) senza collegarsi a una spesa esistente. */
   preset?: Pick<Transaction, "importo" | "categoria" | "nota"> | null;
 }) {
@@ -858,6 +863,17 @@ export function AddExpenseModal({
           </div>
         </div>
       </div>
+
+      {edit && (
+        <div className="shrink-0 pt-3">
+          <TrasformaIn
+            da={{ tipo: "transazione", id: edit.id }}
+            onChiudi={onClose}
+            onFatto={onTrasformata}
+            nota="Per farla diventare programmata, o di oggi, basta cambiarle la data."
+          />
+        </div>
+      )}
 
       <div
         /*

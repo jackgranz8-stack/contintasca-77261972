@@ -290,23 +290,49 @@ export function eventiTra(state: AppState, da: string, a: string, oggi = todayIS
 }
 
 /**
- * Per la LISTA: ogni cosa una volta sola, alla sua prossima data.
- * Scadenze (anche quelle scadute), prossima volta di ogni ricorrente attiva,
- * tutte le spese programmate.
+ * La prossima data futura (dopo oggi) di una ricorrente non ancora registrata
+ * come spesa, entro un anno. null se non ce n'è (es. finita).
  */
-export function prossimiEventi(state: AppState, oggi = todayISO()): Evento[] {
-  const out: Evento[] = attive(state).map((s) => daScadenza(s, s.data));
+export function prossimaDataRicorrente(state: AppState, r: Recurring, oggi = todayISO()) {
+  let data = prossimaOccorrenza(r, oggi);
+  for (let i = 0; data && i < 60; i++) {
+    const d = data;
+    if (!state.transazioni.some((t) => t.ricorrenteId === r.id && t.data === d)) break;
+    data = prossimaOccorrenza(r, d);
+  }
+  return data;
+}
+
+/**
+ * Per la LISTA.
+ * - Le scadenze già scadute, alla loro data.
+ * - Fino all'orizzonte (3 mesi): TUTTE le date, ripetizioni comprese. Così
+ *   l'affitto compare a dicembre, gennaio e febbraio, non solo la prima volta.
+ * - Oltre l'orizzonte: solo la prossima data di ciò che prima non compare
+ *   (bollo annuale, assicurazione semestrale...), per non perderlo di vista.
+ */
+export function prossimiEventi(
+  state: AppState,
+  oggi = todayISO(),
+  orizzonte = aggiungiMesi(oggi, 3),
+): Evento[] {
+  const out: Evento[] = scadute(attive(state), oggi).map((s) => daScadenza(s, s.data));
+  const vicini = eventiTra(state, oggi, orizzonte, oggi);
+  out.push(...vicini);
+  const presenti = new Set(
+    vicini.map((e) => e.scadenza?.id ?? e.ricorrente?.id ?? e.transazione?.id ?? ""),
+  );
+  for (const s of attive(state)) {
+    if (s.data > orizzonte && !presenti.has(s.id)) out.push(daScadenza(s, s.data));
+  }
   for (const r of ricorrentiValide(state)) {
-    // La prima data futura non ancora registrata come spesa.
-    let data = prossimaOccorrenza(r, oggi);
-    for (let i = 0; data && i < 24; i++) {
-      const d = data;
-      if (!state.transazioni.some((t) => t.ricorrenteId === r.id && t.data === d)) break;
-      data = prossimaOccorrenza(r, d);
-    }
+    if (presenti.has(r.id)) continue;
+    const data = prossimaDataRicorrente(state, r, oggi);
     if (data) out.push(daRicorrente(r, data));
   }
-  for (const t of state.transazioni) if (t.data > oggi) out.push(daProgrammata(t));
+  for (const t of state.transazioni) {
+    if (t.data > orizzonte) out.push(daProgrammata(t));
+  }
   return out.sort(perData);
 }
 

@@ -8,15 +8,20 @@ import { todayISO } from "@/lib/format";
 import { dataInizioSettimanale, fromISO, giornoRicorrenzaOggi } from "@/lib/ricorrenze";
 import { BottomSheet } from "./BottomSheet";
 import { RecurrenceFields, type RegoleRicorrenza } from "./RecurrenceFields";
+import { TrasformaIn } from "./TrasformaIn";
+import type { Rif } from "@/lib/trasforma";
 
 export function EditRecurringModal({
   open,
   onClose,
   edit,
+  onTrasformata,
 }: {
   open: boolean;
   onClose: () => void;
   edit: Recurring | null;
+  /** Dopo "Trasforma in": riceve il nuovo oggetto, per aprirne la modifica. */
+  onTrasformata?: (nuovo: Rif) => void;
 }) {
   const { state, updateRecurring } = useApp();
   const [nome, setNome] = useState("");
@@ -183,6 +188,16 @@ export function EditRecurringModal({
           <RecurrenceFields value={regole} onChange={setRegole} />
         </div>
       </div>
+
+      {shown && (
+        <div className="mb-3">
+          <TrasformaIn
+            da={{ tipo: "ricorrente", id: shown.id }}
+            onChiudi={onClose}
+            onFatto={onTrasformata}
+          />
+        </div>
+      )}
 
       <button
         onClick={salva}

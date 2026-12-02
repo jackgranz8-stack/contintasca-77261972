@@ -14,6 +14,7 @@ import { loadRemoteState, persistDiff, wipeRemote } from "./remote";
 import { saveOfflineCache, loadOfflineCache, clearOfflineCache } from "./offlineCache";
 import { unisciModifiche } from "./unisci";
 import { segnaPagata } from "./scadenze";
+import { trasforma as trasformaStato, type Destinazione, type Rif } from "./trasforma";
 import {
   initialState,
   type AppState,
@@ -89,6 +90,11 @@ type Ctx = {
   deleteScadenza: (id: string) => void;
   /** Crea la spesa e sposta (o archivia) la scadenza: vedi lib/scadenze.ts. */
   pagaScadenza: (id: string, pagamento: { importo: number; data: string }) => void;
+  /**
+   * Trasforma una spesa da un tipo all'altro (vedi lib/trasforma.ts).
+   * Restituisce il riferimento al nuovo oggetto, o null se non è possibile.
+   */
+  trasforma: (da: Rif, verso: Destinazione) => Rif | null;
   updateRecurring: (id: string, patch: Partial<Recurring>) => void;
   deleteRecurring: (id: string) => void;
   dismissTip: (id: string) => void;
@@ -581,6 +587,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
       deleteScadenza: (id) =>
         update((s) => ({ ...s, scadenze: (s.scadenze ?? []).filter((x) => x.id !== id) })),
       pagaScadenza: (id, pagamento) => update((s) => segnaPagata(s, id, pagamento)),
+      trasforma: (da, verso) => {
+        const nuovoId = uid();
+        const prova = trasformaStato(state, da, verso, nuovoId);
+        if (!prova) return null;
+        update((s) => {
+          const r = trasformaStato(s, da, verso, nuovoId);
+          if (!r) return s;
+          // Una ricorrente nata da una scadenza già passata registra subito
+          // la sua spesa, come quando la si crea da zero (vedi addRecurring).
+          return verso === "ricorrente" ? runRecurring(r.state).next : r.state;
+        });
+        return prova.nuovo;
+      },
       dismissTip: (id) => update((s) => ({ ...s, consigliIgnorati: [...s.consigliIgnorati, id] })),
       reset: () => {
         const acc = accountRef.current;

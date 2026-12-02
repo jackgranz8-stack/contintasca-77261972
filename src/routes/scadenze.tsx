@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
   AlertTriangle,
@@ -42,6 +42,7 @@ import {
   type TipoEvento,
 } from "@/lib/scadenze";
 import type { Recurring, Scadenza, Transaction } from "@/lib/types";
+import type { Rif } from "@/lib/trasforma";
 import { EmptyState } from "@/components/EmptyState";
 import { ConfirmPopup } from "@/components/ConfirmPopup";
 import { AddExpenseModal } from "@/components/AddExpenseModal";
@@ -124,6 +125,31 @@ function ScadenzePage() {
   const [ricDaModificare, setRicDaModificare] = useState<Recurring | null>(null);
   const [txDaModificare, setTxDaModificare] = useState<Transaction | null>(null);
   const [daEliminare, setDaEliminare] = useState<DaEliminare | null>(null);
+
+  /*
+   * Dopo "Trasforma in" si apre la finestra del nuovo oggetto, per ritoccarlo
+   * (es. la ripetizione di una scadenza). Si aspetta che compaia nello stato.
+   */
+  const [daAprire, setDaAprire] = useState<Rif | null>(null);
+  useEffect(() => {
+    if (!daAprire) return;
+    if (daAprire.tipo === "scadenza") {
+      const x = (state.scadenze ?? []).find((v) => v.id === daAprire.id);
+      if (!x) return;
+      setDaModificare(x);
+      setDataNuova(null);
+      setFormAperto(true);
+    } else if (daAprire.tipo === "ricorrente") {
+      const x = state.ricorrenti.find((v) => v.id === daAprire.id);
+      if (!x) return;
+      setRicDaModificare(x);
+    } else {
+      const x = state.transazioni.find((v) => v.id === daAprire.id);
+      if (!x) return;
+      setTxDaModificare(x);
+    }
+    setDaAprire(null);
+  }, [daAprire, state]);
 
   const categoria = (id: string) => state.categorie.find((c) => c.id === id);
   const passaFiltro = (e: Evento) => filtro === "tutto" || e.tipo === filtro;
@@ -654,6 +680,7 @@ function ScadenzePage() {
         onClose={() => setFormAperto(false)}
         edit={daModificare}
         dataIniziale={dataNuova}
+        onTrasformata={setDaAprire}
         onDelete={(id) => {
           const s = lista.find((x) => x.id === id);
           setFormAperto(false);
@@ -666,11 +693,13 @@ function ScadenzePage() {
         open={ricDaModificare !== null}
         onClose={() => setRicDaModificare(null)}
         edit={ricDaModificare}
+        onTrasformata={setDaAprire}
       />
       <AddExpenseModal
         open={txDaModificare !== null}
         onClose={() => setTxDaModificare(null)}
         edit={txDaModificare}
+        onTrasformata={setDaAprire}
       />
       <ConfirmPopup
         open={!!daEliminare}

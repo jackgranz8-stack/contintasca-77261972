@@ -221,13 +221,21 @@ describe("eventi: scadenze + ricorrenti + programmate", () => {
     expect(ev.map((e) => [e.tipo, e.nome])).toEqual([["ricorrente", "Affitto"]]);
   });
 
-  it("prossimiEventi: una voce per cosa", () => {
+  it("prossimiEventi: tutte le date fino a 3 mesi, poi solo la prossima", () => {
     const ev = prossimiEventi(stato, OGGI);
     expect(ev.map((e) => [e.tipo, e.data])).toEqual([
       ["ricorrente", "2026-12-05"],
       ["scadenza", "2026-12-16"],
       ["programmata", "2026-12-20"],
+      ["ricorrente", "2027-01-05"],
+      ["ricorrente", "2027-02-05"],
     ]);
+  });
+
+  it("prossimiEventi: oltre i 3 mesi compare la prossima data di ciò che manca", () => {
+    const lontano: AppState = { ...stato, scadenze: [sc({ data: "2027-06-01" })] };
+    const sc6 = prossimiEventi(lontano, OGGI).filter((e) => e.tipo === "scadenza");
+    expect(sc6.map((e) => e.data)).toEqual(["2027-06-01"]);
   });
 
   it("totale dei prossimi 30 giorni con tutti i tipi", () => {
@@ -237,7 +245,10 @@ describe("eventi: scadenze + ricorrenti + programmate", () => {
 
   it("raggruppaEventi", () => {
     const g = raggruppaEventi(prossimiEventi(stato, OGGI), OGGI);
-    expect(g.map((x) => [x.chiave, x.voci.length])).toEqual([["mese", 3]]);
+    expect(g.map((x) => [x.chiave, x.voci.length])).toEqual([
+      ["mese", 3],
+      ["tre-mesi", 2],
+    ]);
   });
 
   it("prossimiEventi salta le date di una ricorrente già registrate", () => {
@@ -256,6 +267,6 @@ describe("eventi: scadenze + ricorrenti + programmate", () => {
       ],
     };
     const r = prossimiEventi(conRegistrata, OGGI).filter((e) => e.tipo === "ricorrente");
-    expect(r.map((e) => e.data)).toEqual(["2027-01-05"]);
+    expect(r.map((e) => e.data)).toEqual(["2027-01-05", "2027-02-05"]);
   });
 });
