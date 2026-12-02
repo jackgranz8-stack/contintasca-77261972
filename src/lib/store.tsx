@@ -85,8 +85,7 @@ type Ctx = {
   updateCategory: (id: string, patch: Partial<Category>) => void;
   deleteCategory: (id: string) => boolean;
   addRecurring: (r: Omit<Recurring, "id">) => void;
-  /** Restituisce l'id della nuova scadenza. */
-  addScadenza: (x: Omit<Scadenza, "id" | "archiviata">) => string;
+  addScadenza: (x: Omit<Scadenza, "id" | "archiviata">) => void;
   updateScadenza: (id: string, patch: Partial<Scadenza>) => void;
   deleteScadenza: (id: string) => void;
   /** Crea la spesa e sposta (o archivia) la scadenza: vedi lib/scadenze.ts. */
@@ -575,14 +574,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }),
       deleteRecurring: (id) =>
         update((s) => ({ ...s, ricorrenti: s.ricorrenti.filter((r) => r.id !== id) })),
-      addScadenza: (x) => {
-        const id = uid();
+      addScadenza: (x) =>
         update((s) => ({
           ...s,
-          scadenze: [...(s.scadenze ?? []), { ...x, id, archiviata: false }],
-        }));
-        return id;
-      },
+          scadenze: [...(s.scadenze ?? []), { ...x, id: uid(), archiviata: false }],
+        })),
       updateScadenza: (id, patch) =>
         update((s) => ({
           ...s,

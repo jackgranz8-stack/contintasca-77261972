@@ -2,7 +2,6 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
-  CalendarCheck,
   CalendarClock,
   CalendarDays,
   ChevronDown,
@@ -17,7 +16,6 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { modificheDaCalendario } from "@/lib/calendario";
 import { useApp } from "@/lib/store";
 import { iconFor } from "@/lib/icons";
 import { MONTHS, currentMonth, eur, monthLabel, shiftMonth, todayISO } from "@/lib/format";
@@ -272,20 +270,6 @@ function ScadenzePage() {
                 aria-label="Si registra da sola"
               />
             )}
-            {e.scadenza?.calendario &&
-              (modificheDaCalendario(e.scadenza).length > 0 ? (
-                <CalendarClock
-                  size={12}
-                  className="shrink-0 text-warn"
-                  aria-label="Da aggiornare nel tuo calendario"
-                />
-              ) : (
-                <CalendarCheck
-                  size={12}
-                  className="shrink-0 text-muted-foreground"
-                  aria-label="Nel tuo calendario"
-                />
-              ))}
           </p>
           <p className={`text-[11px] ${scaduta ? "text-danger" : "text-muted-foreground"}`}>
             {giornoEsteso(e.data)} · {etichettaDistanza(e.data, oggi)}

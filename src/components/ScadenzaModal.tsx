@@ -1,15 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { CalendarClock, Check, Sparkles, X } from "lucide-react";
+import { Check, Sparkles, X } from "lucide-react";
 import { useApp } from "@/lib/store";
 import { iconFor } from "@/lib/icons";
 import { eur, formatDay, todayISO } from "@/lib/format";
 import { PREAVVISI, RIPETIZIONI, etichettaPreavviso, etichettaRipetizione } from "@/lib/scadenze";
 import { dataInizioSettimanale, giornoRicorrenzaDa, giornoRicorrenzaOggi } from "@/lib/ricorrenze";
 import { RecurrenceFields, type RegoleRicorrenza } from "./RecurrenceFields";
-import type { EventoCalendario, Scadenza } from "@/lib/types";
-import { elencoModifiche, modificheDaCalendario } from "@/lib/calendario";
-import { AggiungiCalendario } from "./AggiungiCalendario";
+import type { Scadenza } from "@/lib/types";
 import { BottomSheet } from "./BottomSheet";
 import { useCategoriaAutomatica } from "@/hooks/use-categoria-automatica";
 import { TrasformaIn } from "./TrasformaIn";
@@ -67,93 +65,31 @@ export function ScadenzaForm({
   const [nota, setNota] = useState(edit?.nota ?? "");
   const [errore, setErrore] = useState("");
 
-  // Dopo aver salvato una scadenza che è nel calendario personale ma con dati
-  // diversi: il foglio mostra l'invito ad aggiornare anche il calendario.
-  const [daAggiornare, setDaAggiornare] = useState<{ s: Scadenza; diff: string[] } | null>(null);
-
-  /** Valori del modulo, o null (con l'errore mostrato) se qualcosa non va. */
-  const valida = () => {
+  const salva = () => {
     const n = nome.trim();
     const imp = importo.trim() === "" ? 0 : leggiImporto(importo);
-    const sbagliato = (msg: string) => {
-      setErrore(msg);
-      return null;
+    if (!n) return setErrore("Scrivi il nome della scadenza");
+    if (!Number.isFinite(imp) || imp < 0) return setErrore("Importo non valido");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) return setErrore("Scegli la data");
+    if (!categoria) return setErrore("Scegli una categoria");
+    const valori = {
+      nome: n,
+      importo: imp,
+      data,
+      categoria,
+      ogniMesi,
+      preavviso,
+      nota: nota.trim(),
     };
-    if (!n) return sbagliato("Scrivi il nome della scadenza");
-    if (!Number.isFinite(imp) || imp < 0) return sbagliato("Importo non valido");
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) return sbagliato("Scegli la data");
-    if (!categoria) return sbagliato("Scegli una categoria");
-    return { nome: n, importo: imp, data, categoria, ogniMesi, preavviso, nota: nota.trim() };
-  };
-
-  const salva = () => {
-    const valori = valida();
-    if (!valori) return;
     if (edit) {
       updateScadenza(edit.id, valori);
       toast.success("Scadenza aggiornata");
-      const aggiornata: Scadenza = { ...edit, ...valori };
-      const diff = modificheDaCalendario(aggiornata);
-      if (diff.length) return setDaAggiornare({ s: aggiornata, diff });
     } else {
       addScadenza(valori);
       toast.success("Scadenza aggiunta");
     }
     onDone();
   };
-
-  /** "+ Calendario" dal modulo: salva (o crea) la scadenza e la restituisce. */
-  const preparaPerCalendario = (): Scadenza | null => {
-    const valori = valida();
-    if (!valori) return null;
-    if (edit) {
-      updateScadenza(edit.id, valori);
-      return { ...edit, ...valori };
-    }
-    const id = addScadenza(valori);
-    return { ...valori, id, archiviata: false };
-  };
-  const segnaNelCalendario = (sc: Scadenza, evento: EventoCalendario) => {
-    updateScadenza(sc.id, { calendario: evento });
-    onDone();
-  };
-
-  if (daAggiornare) {
-    return (
-      <div className="space-y-4 px-5">
-        <div className="flex items-start gap-3">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-warn/15 text-warn">
-            <CalendarClock size={18} />
-          </span>
-          <div>
-            <h2 className="text-base font-semibold">Aggiorna anche il tuo calendario</h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              «{daAggiornare.s.nome}» è nel tuo calendario personale, ma hai cambiato{" "}
-              {elencoModifiche(daAggiornare.diff)}. Lì non si aggiorna da solo.
-            </p>
-          </div>
-        </div>
-        <AggiungiCalendario
-          etichetta="Aggiorna nel calendario"
-          evidenziato
-          prepara={() => daAggiornare.s}
-          onAggiunto={segnaNelCalendario}
-        />
-        <p className="text-[11px] text-muted-foreground">
-          Se nel calendario trovi l'evento doppio, elimina quello vecchio.
-        </p>
-        <button
-          type="button"
-          onClick={onDone}
-          className="w-full rounded-2xl py-2.5 text-sm text-muted-foreground hover:text-foreground"
-        >
-          Lo faccio dopo
-        </button>
-      </div>
-    );
-  }
-
-  const diffSalvata = edit ? modificheDaCalendario(edit) : [];
 
   return (
     <form
@@ -318,32 +254,6 @@ export function ScadenzaForm({
       </div>
 
       {errore && <p className="text-xs text-danger">{errore}</p>}
-
-      <div className="space-y-1.5">
-        {edit?.calendario && (
-          <p
-            className={`text-[11px] ${diffSalvata.length ? "text-warn" : "text-muted-foreground"}`}
-          >
-            {diffSalvata.length
-              ? `Nel tuo calendario c'è la versione vecchia (${elencoModifiche(diffSalvata)} diversi).`
-              : "È già nel tuo calendario."}
-          </p>
-        )}
-        <AggiungiCalendario
-          etichetta={
-            !edit
-              ? "Aggiungi e metti nel calendario"
-              : !edit.calendario
-                ? "Aggiungi al calendario"
-                : diffSalvata.length
-                  ? "Aggiorna nel calendario"
-                  : "Aggiungi di nuovo"
-          }
-          evidenziato={diffSalvata.length > 0}
-          prepara={preparaPerCalendario}
-          onAggiunto={segnaNelCalendario}
-        />
-      </div>
 
       {edit && (
         <TrasformaIn
