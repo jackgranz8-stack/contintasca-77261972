@@ -933,7 +933,8 @@ export function AddExpenseModal({
              * si vuole prima di salvare.
              */}
             {!edit && (
-              <div className="mb-3">
+              <div className="mt-1 mb-3 border-t border-border pt-3">
+                <p className="mb-1.5 text-xs text-muted-foreground">Che tipo di spesa è?</p>
                 <div role="tablist" aria-label="Tipo di spesa" className="grid grid-cols-4 gap-1.5">
                   {TIPI_INSERIMENTO.map((t) => {
                     const Icon = t.icon;
