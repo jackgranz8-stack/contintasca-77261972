@@ -2,7 +2,6 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
-  CalendarClock,
   CalendarDays,
   ChevronDown,
   ChevronLeft,
@@ -657,20 +656,6 @@ function ScadenzePage() {
           <h1 className="text-2xl font-semibold tracking-tight">Scadenze</h1>
           {sintesi}
         </div>
-        <button
-          type="button"
-          onClick={() => setNuovo({ tipo: "scadenza", data: null })}
-          className="hidden items-center gap-1.5 rounded-xl border border-border px-3.5 py-2 text-sm hover:border-primary hover:text-primary desk:flex"
-        >
-          <CalendarClock size={15} /> Scadenza
-        </button>
-        <button
-          type="button"
-          onClick={() => setNuovo({ tipo: "ricorrente", data: null })}
-          className="hidden items-center gap-1.5 rounded-xl border border-border px-3.5 py-2 text-sm hover:border-primary hover:text-primary desk:flex"
-        >
-          <Repeat size={15} /> Ricorrente
-        </button>
       </header>
 
       {desk ? (
@@ -689,23 +674,6 @@ function ScadenzePage() {
           ) : (
             <section className="card-surface p-3">{pannelloDestro}</section>
           )}
-          {/* Sul telefono i pulsanti di aggiunta stanno in fondo: in alto c'è la bolla. */}
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => setNuovo({ tipo: "scadenza", data: null })}
-              className="flex items-center justify-center gap-1.5 rounded-xl border border-border py-2.5 text-sm"
-            >
-              <CalendarClock size={15} /> Nuova scadenza
-            </button>
-            <button
-              type="button"
-              onClick={() => setNuovo({ tipo: "ricorrente", data: null })}
-              className="flex items-center justify-center gap-1.5 rounded-xl border border-border py-2.5 text-sm"
-            >
-              <Repeat size={15} /> Nuova ricorrente
-            </button>
-          </div>
         </>
       )}
 

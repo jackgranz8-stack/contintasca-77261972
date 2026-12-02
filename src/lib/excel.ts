@@ -114,3 +114,48 @@ export async function parseImportFile(file: File, categorie: Category[]): Promis
 }
 
 export { formatDay };
+
+/** File per il CAF o il commercialista: riepilogo per voce e elenco delle spese col segno 730. */
+export async function export730(
+  righe: import("./detrazioni730").RigaRiepilogo[],
+  anno: number,
+  categorie: Category[],
+) {
+  const XLSX = await import("xlsx");
+  const nome = (id: string) => categorie.find((c) => c.id === id)?.nome ?? "";
+  const riepilogo = righe.map((r) => ({
+    Voce: r.voce.titolo,
+    Codice: r.voce.codice ?? "",
+    "Totale speso": r.totale,
+    "In contanti (non detraibili)": r.nonValide,
+    "In contanti da verificare": r.daVerificare,
+    "Detrazione stimata": r.detrazione,
+  }));
+  const spese = righe.flatMap((r) =>
+    r.spese.map((t) => ({
+      Data: t.data,
+      Voce: r.voce.titolo,
+      Descrizione: t.nota ?? "",
+      Categoria: nome(t.categoria),
+      Importo: Number(t.importo.toFixed(2)),
+      Pagamento: t.tracciabile === false ? "Contanti" : "Tracciabile",
+      Allegati: t.allegati?.length ?? 0,
+    })),
+  );
+  const wb = XLSX.utils.book_new();
+  const ws1 = XLSX.utils.json_to_sheet(riepilogo);
+  ws1["!cols"] = [{ wch: 32 }, { wch: 12 }, { wch: 14 }, { wch: 26 }, { wch: 24 }, { wch: 18 }];
+  XLSX.utils.book_append_sheet(wb, ws1, "Riepilogo");
+  const ws2 = XLSX.utils.json_to_sheet(spese);
+  ws2["!cols"] = [
+    { wch: 12 },
+    { wch: 28 },
+    { wch: 30 },
+    { wch: 16 },
+    { wch: 10 },
+    { wch: 12 },
+    { wch: 10 },
+  ];
+  XLSX.utils.book_append_sheet(wb, ws2, "Spese");
+  XLSX.writeFile(wb, `spese-730-${anno}.xlsx`);
+}

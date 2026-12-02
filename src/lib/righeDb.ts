@@ -26,6 +26,12 @@ export type TransactionRow = {
   recurring_id: string | null;
   /** Colonna aggiunta con 20261202090000_scadenze.sql. */
   scadenza_id?: string | null;
+  /** Colonne aggiunte con 20261202170000_detrazioni_scontrini.sql. */
+  deduction?: string | null;
+  traceable?: boolean | null;
+  receipt_path?: string | null;
+  /** Colonna aggiunta con 20261202190000_allegati_multipli.sql. */
+  attachments?: string[] | null;
 };
 
 export type ScadenzaRow = {
@@ -56,6 +62,11 @@ export type RecurringRow = {
   start_date?: string | null;
   end_date?: string | null;
   last_generated_date?: string | null;
+  /** Colonne aggiunte con 20261202180000_ricorrenti_730_foto.sql. */
+  deduction?: string | null;
+  traceable?: boolean | null;
+  receipt_path?: string | null;
+  attachments?: string[] | null;
 };
 
 export type ProfileRow = {
@@ -105,7 +116,21 @@ export function toTransaction(r: TransactionRow): Transaction {
     nota: r.note ?? "",
     ricorrenteId: r.recurring_id ?? null,
     scadenzaId: r.scadenza_id ?? null,
+    detrazione: r.deduction ?? null,
+    tracciabile: r.traceable ?? null,
+    ...allegatiDa(r),
   };
+}
+
+/**
+ * Allegati di una riga: la lista nuova o, per le righe vecchie, la foto
+ * singola. Il campo c'è solo se ci sono allegati.
+ */
+function allegatiDa(r: { attachments?: string[] | null; receipt_path?: string | null }): {
+  allegati?: string[];
+} {
+  if (r.attachments && r.attachments.length) return { allegati: r.attachments };
+  return r.receipt_path ? { allegati: [r.receipt_path] } : {};
 }
 
 export function toScadenza(r: ScadenzaRow): Scadenza {
@@ -153,6 +178,9 @@ export function toRecurring(r: RecurringRow): Recurring {
     fine: r.end_date ?? null,
     ...(r.last_generated_date ? { ultimaData: r.last_generated_date } : {}),
     ...(r.last_generated_month ? { ultimaGenerazione: r.last_generated_month } : {}),
+    detrazione: r.deduction ?? null,
+    tracciabile: r.traceable ?? null,
+    ...allegatiDa(r),
   };
 }
 
@@ -174,6 +202,10 @@ export const transactionPayload = (t: Transaction, userId: string) => ({
   note: t.nota ?? "",
   recurring_id: t.ricorrenteId ?? null,
   scadenza_id: t.scadenzaId ?? null,
+  deduction: t.detrazione ?? null,
+  traceable: t.tracciabile ?? null,
+  receipt_path: t.allegati?.[0] ?? null,
+  attachments: t.allegati ?? [],
 });
 
 export const recurringPayload = (r: Recurring, userId: string) => ({
@@ -192,4 +224,8 @@ export const recurringPayload = (r: Recurring, userId: string) => ({
   // Tenuto aggiornato al mese dell'ultima occorrenza per non lasciare la
   // colonna vecchia in uno stato incoerente con la nuova.
   last_generated_month: r.ultimaData ? r.ultimaData.slice(0, 7) : (r.ultimaGenerazione ?? null),
+  deduction: r.detrazione ?? null,
+  traceable: r.tracciabile ?? null,
+  receipt_path: r.allegati?.[0] ?? null,
+  attachments: r.allegati ?? [],
 });

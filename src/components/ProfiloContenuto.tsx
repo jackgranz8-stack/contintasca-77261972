@@ -13,12 +13,12 @@ import {
   LogIn,
   LogOut,
   Mic,
+  Receipt,
   Moon,
   Smartphone,
   Sun,
   TriangleAlert,
   Upload,
-  Wallet,
   type LucideIcon,
 } from "lucide-react";
 import { useApp } from "@/lib/store";
@@ -28,9 +28,10 @@ import { HOUSING_OPTIONS, PALETTE } from "@/lib/types";
 import { exportTemplate, exportTransactions, parseImportFile } from "@/lib/excel";
 import { ConfirmPopup } from "./ConfirmPopup";
 import { BottomSheet } from "./BottomSheet";
+import { Il730 } from "./Il730";
+import { riepilogo730 } from "@/lib/detrazioni730";
 import { SiriWidget } from "./SiriWidget";
 import { ProfiloSituazione } from "./ProfiloSituazione";
-import { suggestBudgetsWithHistory } from "@/lib/budget-suggest";
 import { disableFaceId, enrollFaceId, faceIdSupported, isFaceIdEnabled } from "@/lib/webauthn";
 import { isApplePlatform } from "@/lib/platform";
 import {
@@ -42,7 +43,7 @@ import {
   type SendPushResult,
 } from "@/lib/push";
 
-type Foglio = "nome" | "situazione" | "ricalcolo" | "aspetto" | "excel" | "siri";
+type Foglio = "nome" | "situazione" | "aspetto" | "excel" | "siri" | "730";
 
 /** La parola da scrivere per l'ultima conferma della reimpostazione. */
 const PAROLA_RESET = "CANCELLA";
@@ -134,7 +135,6 @@ export function ProfiloContenuto() {
   const [nome, setNome] = useState(state.profilo.nome);
   const [confermaEsci, setConfermaEsci] = useState(false);
   const [confermaReset, setConfermaReset] = useState(false);
-  const [ricalcoloAperto, setRicalcoloAperto] = useState(false);
   /* Il foglio aperto (i dettagli di una riga), uno alla volta. */
   const [foglio, setFoglio] = useState<Foglio | null>(null);
   /* Tendina "Esci" in fondo, e dentro "Altro" con la reimpostazione. */
@@ -143,8 +143,6 @@ export function ProfiloContenuto() {
   /* Reimposta: due conferme in più dopo il pulsante (popup + parola da scrivere). */
   const [resetUltima, setResetUltima] = useState(false);
   const [parolaReset, setParolaReset] = useState("");
-  const budgetAttuale = state.categorie.reduce((a, c) => a + c.budget, 0);
-  const [nuovoTotale, setNuovoTotale] = useState(String(budgetAttuale));
   const [faceIdOn, setFaceIdOn] = useState(false);
   const [faceIdBusy, setFaceIdBusy] = useState(false);
   const [pushOn, setPushOn] = useState(false);
@@ -205,32 +203,6 @@ export function ProfiloContenuto() {
     toast.success("Nome aggiornato");
   };
 
-  const ricalcolaBudget = () => {
-    const totale = parseFloat(nuovoTotale.replace(",", "."));
-    if (!(totale > 0)) {
-      toast.error("Inserisci un totale valido");
-      return;
-    }
-    const draft = state.categorie.map((c) => ({ ...c, attiva: true }));
-    const proposte = suggestBudgetsWithHistory(
-      draft,
-      totale,
-      state.profilo.abitazione,
-      state.profilo.auto,
-      state.profilo.persone,
-      state.transazioni,
-    );
-    update((s) => ({
-      ...s,
-      categorie: s.categorie.map((c) => {
-        const p = proposte.find((x) => x.id === c.id);
-        return p ? { ...c, budget: p.budget } : c;
-      }),
-    }));
-    setRicalcoloAperto(false);
-    toast.success("Budget ridistribuito in base a preferenze e spese passate");
-  };
-
   const importa = async (file: File) => {
     try {
       const res = await parseImportFile(file, state.categorie);
@@ -283,13 +255,17 @@ export function ProfiloContenuto() {
     .filter(Boolean)
     .join(" · ");
   const temaAttuale = TEMI.find((t) => t.id === tema)?.label ?? "Automatico";
+  const stima730 = riepilogo730(state.transazioni, new Date().getFullYear()).reduce(
+    (t, r) => t + r.detrazione,
+    0,
+  );
   const titoli: Record<Foglio, string> = {
     nome: "Il tuo nome",
     situazione: "La tua situazione",
-    ricalcolo: "Ricalcola budget",
     aspetto: "Aspetto",
     excel: "Excel",
     siri: "Siri e widget",
+    "730": "Il tuo 730",
   };
 
   /* ---------- intestazione: chi sei ---------- */
@@ -336,16 +312,6 @@ export function ProfiloContenuto() {
         etichetta="Casa, auto, famiglia"
         valore={situazione}
         onClick={() => setFoglio("situazione")}
-      />
-      <Riga
-        icon={Wallet}
-        colore="#8CE562"
-        etichetta="Ricalcola budget"
-        valore={eur(budgetAttuale)}
-        onClick={() => {
-          setNuovoTotale(String(budgetAttuale));
-          setFoglio("ricalcolo");
-        }}
       />
     </Gruppo>
   );
@@ -404,6 +370,18 @@ export function ProfiloContenuto() {
           destra={<Interruttore acceso={faceIdOn} />}
         />
       )}
+    </Gruppo>
+  );
+
+  const gruppoFisco = (
+    <Gruppo titolo="Fisco">
+      <Riga
+        icon={Receipt}
+        colore="#62B4E5"
+        etichetta="Il tuo 730"
+        valore={`${eur(stima730)} da recuperare`}
+        onClick={() => setFoglio("730")}
+      />
     </Gruppo>
   );
 
@@ -524,6 +502,7 @@ export function ProfiloContenuto() {
       );
     if (f === "situazione") return <ProfiloSituazione incorporato />;
     if (f === "siri") return <SiriWidget incorporato />;
+    if (f === "730") return <Il730 />;
     if (f === "aspetto")
       return (
         <div className="grid grid-cols-3 gap-2">
@@ -542,36 +521,6 @@ export function ProfiloContenuto() {
               {label}
             </button>
           ))}
-        </div>
-      );
-    if (f === "ricalcolo")
-      return (
-        <div>
-          <p className="mb-4 text-xs text-muted-foreground">
-            Ridistribuisce il budget tra le categorie in base alla tua situazione e a quanto hai
-            speso davvero negli ultimi mesi. Puoi sempre ritoccarlo da Budget.
-          </p>
-          <label className="mb-1 block text-xs text-muted-foreground">Nuovo totale budget</label>
-          <div className="mb-4 flex items-center gap-2 rounded-2xl border border-border bg-surface px-4 py-3">
-            <input
-              type="number"
-              inputMode="decimal"
-              value={nuovoTotale}
-              onChange={(e) => setNuovoTotale(e.target.value)}
-              onFocus={(e) => e.target.select()}
-              className="w-full bg-transparent text-lg font-semibold outline-none"
-            />
-            <span className="text-sm text-muted-foreground">€</span>
-          </div>
-          <button
-            onClick={() => {
-              ricalcolaBudget();
-              setFoglio(null);
-            }}
-            className="lime-fill w-full rounded-xl py-2.5 text-sm font-semibold"
-          >
-            Ricalcola budget
-          </button>
         </div>
       );
     // excel
@@ -629,6 +578,7 @@ export function ProfiloContenuto() {
           {gruppoApp}
         </div>
         <div className="space-y-5">
+          {gruppoFisco}
           {gruppoDati}
           {gruppoEsci}
           <p className="pb-2 text-center text-[11px] text-muted-foreground">

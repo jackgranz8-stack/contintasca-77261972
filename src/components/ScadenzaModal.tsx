@@ -11,6 +11,7 @@ import type { Scadenza } from "@/lib/types";
 import { BottomSheet } from "./BottomSheet";
 import { useCategoriaAutomatica } from "@/hooks/use-categoria-automatica";
 import { TrasformaIn } from "./TrasformaIn";
+import { Campi730, useCampi730 } from "./Campi730";
 import type { Rif } from "@/lib/trasforma";
 
 const campoCls =
@@ -350,8 +351,9 @@ export function RicorrenteForm({
   onDone: () => void;
   intestazione?: boolean;
 }) {
-  const { state, addRecurring } = useApp();
+  const { state, addRecurring, updateRecurring } = useApp();
   const data = iniziale?.data ?? todayISO();
+  const campi730 = useCampi730();
   const [nome, setNome] = useState(iniziale?.nome ?? "");
   const [importo, setImporto] = useState(iniziale?.importo ?? "");
   const [categoria, setCategoria] = useState(iniziale?.categoria ?? state.categorie[0]?.id ?? "");
@@ -370,7 +372,7 @@ export function RicorrenteForm({
     const base = data > todayISO() ? data : todayISO();
     const inizio =
       regole.cadenza === "settimane" ? dataInizioSettimanale(base, regole.giornoSettimana) : base;
-    addRecurring({
+    const id = addRecurring({
       nome: nome.trim(),
       categoria,
       importo: imp,
@@ -380,7 +382,9 @@ export function RicorrenteForm({
       intervallo: regole.intervallo,
       inizio,
       fine: regole.fine,
+      ...campi730.valori,
     });
+    campi730.salvaAllegati(id, (allegati) => updateRecurring(id, { allegati }));
     toast.success("Spesa ricorrente creata");
     onDone();
   };
@@ -489,6 +493,13 @@ export function RicorrenteForm({
 
       <RecurrenceFields value={regole} onChange={setRegole} />
 
+      <Campi730
+        descrizione={nome}
+        nomeCategoria={state.categorie.find((c) => c.id === categoria)?.nome ?? ""}
+        data={data}
+        {...campi730.props}
+      />
+
       {errore && <p className="text-xs text-danger">{errore}</p>}
 
       <button
@@ -513,102 +524,124 @@ export function PagaScadenzaModal({
   scadenza: Scadenza | null;
   onClose: () => void;
 }) {
-  const { pagaScadenza } = useApp();
-  const [importo, setImporto] = useState("");
-  const [data, setData] = useState(todayISO());
-  const [errore, setErrore] = useState("");
+  // Il modulo si ricrea a ogni scadenza aperta, così parte sempre pulito
+  // (importo previsto, data di oggi, nessun 730 né foto).
   const [ultima, setUltima] = useState<Scadenza | null>(scadenza);
-
+  const aperture = useRef(0);
+  const [chiave, setChiave] = useState(0);
   useEffect(() => {
     if (!scadenza) return;
     setUltima(scadenza);
-    setImporto(String(scadenza.importo).replace(".", ","));
-    setData(todayISO());
-    setErrore("");
+    aperture.current += 1;
+    setChiave(aperture.current);
   }, [scadenza]);
-
   const s = scadenza ?? ultima;
+  return (
+    <BottomSheet open={!!scadenza} onClose={onClose}>
+      {s && <ModuloPagamento key={chiave} s={s} attiva={!!scadenza} onClose={onClose} />}
+    </BottomSheet>
+  );
+}
+
+function ModuloPagamento({
+  s,
+  attiva,
+  onClose,
+}: {
+  s: Scadenza;
+  attiva: boolean;
+  onClose: () => void;
+}) {
+  const { state, pagaScadenza, updateTransaction } = useApp();
+  const categoriaNome = (id: string) => state.categorie.find((c) => c.id === id)?.nome ?? "";
+  const [importo, setImporto] = useState(String(s.importo).replace(".", ","));
+  const [data, setData] = useState(todayISO());
+  const [errore, setErrore] = useState("");
+  const campi730 = useCampi730();
 
   const conferma = () => {
-    if (!scadenza) return;
+    if (!attiva) return;
     const imp = leggiImporto(importo);
     if (!Number.isFinite(imp) || imp <= 0) return setErrore("Importo non valido");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) return setErrore("Scegli la data");
-    pagaScadenza(scadenza.id, { importo: imp, data });
+    const spesaId = pagaScadenza(s.id, { importo: imp, data, ...campi730.valori });
+    campi730.salvaAllegati(spesaId, (allegati) => updateTransaction(spesaId, { allegati }));
     toast.success(
-      scadenza.ogniMesi
-        ? `${scadenza.nome}: pagata. Prossima scadenza spostata avanti.`
-        : `${scadenza.nome}: pagata e archiviata.`,
+      s.ogniMesi
+        ? `${s.nome}: pagata. Prossima scadenza spostata avanti.`
+        : `${s.nome}: pagata e archiviata.`,
     );
     onClose();
   };
 
   return (
-    <BottomSheet open={!!scadenza} onClose={onClose}>
-      {s && (
-        <form
-          className="space-y-4 px-5"
-          onSubmit={(e) => {
-            e.preventDefault();
-            conferma();
-          }}
-        >
-          <div>
-            <h2 className="text-base font-semibold">Segna come pagata</h2>
-            <p className="mt-1 text-xs text-muted-foreground">
-              {s.nome} · scadeva il {formatDay(s.data)} · previsti {eur(s.importo)}
-            </p>
+    <form
+      className="space-y-4 px-5"
+      onSubmit={(e) => {
+        e.preventDefault();
+        conferma();
+      }}
+    >
+      <div>
+        <h2 className="text-base font-semibold">Segna come pagata</h2>
+        <p className="mt-1 text-xs text-muted-foreground">
+          {s.nome} · scadeva il {formatDay(s.data)} · previsti {eur(s.importo)}
+        </p>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label className={etichettaCls} htmlFor="pg-importo">
+            Importo pagato
+          </label>
+          <div className="relative">
+            <input
+              id="pg-importo"
+              autoFocus
+              inputMode="decimal"
+              value={importo}
+              onChange={(e) => {
+                setImporto(e.target.value);
+                setErrore("");
+              }}
+              className={`${campoCls} pr-8`}
+            />
+            <span className="absolute top-1/2 right-3 -translate-y-1/2 text-sm text-muted-foreground">
+              €
+            </span>
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className={etichettaCls} htmlFor="pg-importo">
-                Importo pagato
-              </label>
-              <div className="relative">
-                <input
-                  id="pg-importo"
-                  autoFocus
-                  inputMode="decimal"
-                  value={importo}
-                  onChange={(e) => {
-                    setImporto(e.target.value);
-                    setErrore("");
-                  }}
-                  className={`${campoCls} pr-8`}
-                />
-                <span className="absolute top-1/2 right-3 -translate-y-1/2 text-sm text-muted-foreground">
-                  €
-                </span>
-              </div>
-            </div>
-            <div>
-              <label className={etichettaCls} htmlFor="pg-data">
-                Pagata il
-              </label>
-              <input
-                id="pg-data"
-                type="date"
-                value={data}
-                onChange={(e) => setData(e.target.value)}
-                className={campoCls}
-              />
-            </div>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            La spesa finisce nello Storico.{" "}
-            {s.ogniMesi
-              ? `La scadenza si sposta alla volta successiva (${etichettaRipetizione(s.ogniMesi)}).`
-              : "Essendo una tantum, la scadenza viene archiviata."}
-          </p>
-          {errore && <p className="text-xs text-danger">{errore}</p>}
-          <button
-            type="submit"
-            className="lime-fill flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm font-semibold"
-          >
-            <Check size={16} /> Conferma pagamento
-          </button>
-        </form>
-      )}
-    </BottomSheet>
+        </div>
+        <div>
+          <label className={etichettaCls} htmlFor="pg-data">
+            Pagata il
+          </label>
+          <input
+            id="pg-data"
+            type="date"
+            value={data}
+            onChange={(e) => setData(e.target.value)}
+            className={campoCls}
+          />
+        </div>
+      </div>
+      <Campi730
+        descrizione={s.nome}
+        nomeCategoria={categoriaNome(s.categoria)}
+        data={data}
+        {...campi730.props}
+      />
+      <p className="text-xs text-muted-foreground">
+        La spesa finisce nello Storico.{" "}
+        {s.ogniMesi
+          ? `La scadenza si sposta alla volta successiva (${etichettaRipetizione(s.ogniMesi)}).`
+          : "Essendo una tantum, la scadenza viene archiviata."}
+      </p>
+      {errore && <p className="text-xs text-danger">{errore}</p>}
+      <button
+        type="submit"
+        className="lime-fill flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm font-semibold"
+      >
+        <Check size={16} /> Conferma pagamento
+      </button>
+    </form>
   );
 }

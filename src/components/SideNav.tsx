@@ -77,12 +77,6 @@ export function SideNav({ onAdd }: { onAdd: () => void }) {
           })}
         </ul>
       </nav>
-
-      <p className="mt-auto px-2 text-[11px] leading-relaxed text-muted-foreground">
-        Scorciatoie: <span className="font-medium text-foreground">N</span> nuovo ·{" "}
-        <span className="font-medium text-foreground">1–5</span> sezioni ·{" "}
-        <span className="font-medium text-foreground">Esc</span> chiudi
-      </p>
     </aside>
   );
 }

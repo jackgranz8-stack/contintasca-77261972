@@ -15,6 +15,12 @@ export type Transaction = {
   ricorrenteId?: string | null;
   /** Scadenza da cui è nata la spesa ("Segna come pagata"), se c'è. */
   scadenzaId?: string | null;
+  /** Voce del 730 (lib/detrazioni730.ts) se la spesa va in dichiarazione. */
+  detrazione?: string | null;
+  /** Pagata con carta, bancomat o bonifico (serve per quasi tutte le detrazioni). */
+  tracciabile?: boolean | null;
+  /** Foto e file allegati (scontrini, fatture), percorsi nell'archivio privato. */
+  allegati?: string[];
 };
 
 /**
@@ -71,6 +77,11 @@ export type Recurring = {
    * già passati (vedi runRecurring in store.tsx).
    */
   ultimaGenerazione?: string;
+  /** Voce del 730: passa alle spese che la ricorrente registra. */
+  detrazione?: string | null;
+  tracciabile?: boolean | null;
+  /** Foto e file collegati alla ricorrente (contratto, fattura...). */
+  allegati?: string[];
 };
 
 export type Housing = "affitto" | "mutuo" | "proprieta" | "famiglia";

@@ -21,6 +21,7 @@ import { CHIUSURA_RITARDATA_MS, SuggerimentiDescrizione } from "./SuggerimentiDe
 import { ConfirmPopup } from "./ConfirmPopup";
 import { useIsDesktop } from "@/hooks/use-desktop";
 import { TrasformaIn } from "./TrasformaIn";
+import { Campi730, useCampi730 } from "./Campi730";
 import { RicorrenteForm, ScadenzaForm } from "./ScadenzaModal";
 import type { Rif } from "@/lib/trasforma";
 
@@ -123,6 +124,8 @@ export function AddExpenseModal({
     fine: null,
   });
   const [confermaStop, setConfermaStop] = useState(false);
+  // 730 e allegati (components/Campi730.tsx).
+  const campi730 = useCampi730();
   const importoRef = useRef<HTMLInputElement | null>(null);
   const corpoRef = useRef<HTMLDivElement | null>(null);
   const descrizioneInputRef = useRef<HTMLInputElement | null>(null);
@@ -178,6 +181,7 @@ export function AddExpenseModal({
     setFrase("");
     setLettura({ fase: "pronto" });
     setTipo(edit ? "spesa" : tipoIniziale);
+    campi730.reimposta(edit);
 
     if (edit) {
       setImporto(String(edit.importo).replace(".", ","));
@@ -400,7 +404,11 @@ export function AddExpenseModal({
       categoria,
       data,
       nota: nota.trim(),
+      ...campi730.valori,
     };
+    // Allegati tolti: si cancellano; nuovi: si caricano dopo, in sottofondo.
+    const spesaId = edit.id;
+    campi730.salvaAllegati(spesaId, (allegati) => updateTransaction(spesaId, { allegati }));
     if (ripeti && !avevaRicorrenza) {
       const nuovoId = uid();
       update((s) => ({
@@ -490,7 +498,14 @@ export function AddExpenseModal({
       salvaEdit(false);
       return;
     }
-    addTransaction({ importo: valore, categoria, data, nota: nota.trim() });
+    const nuovaId = addTransaction({
+      importo: valore,
+      categoria,
+      data,
+      nota: nota.trim(),
+      ...campi730.valori,
+    });
+    campi730.salvaAllegati(nuovaId, (allegati) => updateTransaction(nuovaId, { allegati }));
     if (ripeti) {
       update((s) => ({
         ...s,
@@ -956,22 +971,35 @@ export function AddExpenseModal({
               </p>
             )}
 
-            {/* Ricorrenza */}
-            <div className="mb-3 flex items-center gap-3 rounded-2xl border border-border bg-surface px-4 py-2.5">
-              <Repeat size={15} className="shrink-0 text-primary" />
-              <span className="flex-1 truncate text-sm">Spesa ricorrente</span>
-              <button
-                type="button"
-                onClick={() => setRipeti((v) => !v)}
-                aria-pressed={ripeti}
-                aria-label="Ripeti ogni mese"
-                className={`h-7 w-12 shrink-0 rounded-full p-1 transition-colors ${ripeti ? "lime-fill" : "bg-surface-2"}`}
-              >
-                <span
-                  className={`block h-5 w-5 rounded-full bg-background transition-transform ${ripeti ? "translate-x-5" : ""}`}
-                />
-              </button>
-            </div>
+            <Campi730
+              descrizione={nota}
+              nomeCategoria={state.categorie.find((c) => c.id === categoria)?.nome ?? ""}
+              data={data}
+              {...campi730.props}
+            />
+
+            {/*
+             * Ricorrenza: le spese ricorrenti si creano dalla scheda
+             * "Ricorrente" in alto. Qui l'interruttore resta solo per una
+             * spesa nata da una ricorrenza attiva, per poterla fermare.
+             */}
+            {avevaRicorrenza && (
+              <div className="mb-3 flex items-center gap-3 rounded-2xl border border-border bg-surface px-4 py-2.5">
+                <Repeat size={15} className="shrink-0 text-primary" />
+                <span className="flex-1 truncate text-sm">Spesa ricorrente</span>
+                <button
+                  type="button"
+                  onClick={() => setRipeti((v) => !v)}
+                  aria-pressed={ripeti}
+                  aria-label="Ripeti ogni mese"
+                  className={`h-7 w-12 shrink-0 rounded-full p-1 transition-colors ${ripeti ? "lime-fill" : "bg-surface-2"}`}
+                >
+                  <span
+                    className={`block h-5 w-5 rounded-full bg-background transition-transform ${ripeti ? "translate-x-5" : ""}`}
+                  />
+                </button>
+              </div>
+            )}
 
             {/* Le opzioni della ricorrenza si aprono solo quando serve. */}
             <div
