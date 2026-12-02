@@ -578,7 +578,8 @@ export function AddExpenseModal({
   const moduloDedicato = !edit && (tipo === "ricorrente" || tipo === "scadenza");
   const valoriPerModulo = {
     nome: nota.trim(),
-    importo: importo.trim(),
+    // Virgola come separatore: i moduli dedicati leggono il punto come migliaia.
+    importo: importo.trim().replace(".", ","),
     categoria,
     data,
   };
