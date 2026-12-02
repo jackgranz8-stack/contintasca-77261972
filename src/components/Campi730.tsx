@@ -167,6 +167,8 @@ export function Campi730({
             </button>
             {scelta && (
               <SceltaAllegato
+                // Sopra la chip: sotto c'è il bordo del foglio, che la taglierebbe.
+                sopra
                 onScelti={(files) => {
                   setScelta(false);
                   p.onAggiungi(files);
