@@ -1,4 +1,10 @@
-import { type Category, type Recurring, type Scadenza, type Transaction } from "./types";
+import {
+  type Category,
+  type EventoCalendario,
+  type Recurring,
+  type Scadenza,
+  type Transaction,
+} from "./types";
 import { currentMonth } from "./format";
 
 /**
@@ -38,6 +44,8 @@ export type ScadenzaRow = {
   notice_days: number | null;
   note: string | null;
   archived: boolean | null;
+  /** Colonna aggiunta con 20261202150000_scadenze_calendario.sql. */
+  calendar_event?: EventoCalendario | null;
 };
 
 export type RecurringRow = {
@@ -119,6 +127,7 @@ export function toScadenza(r: ScadenzaRow): Scadenza {
     preavviso: r.notice_days ?? 7,
     nota: r.note ?? "",
     archiviata: r.archived ?? false,
+    calendario: r.calendar_event ?? null,
   };
 }
 
@@ -133,6 +142,7 @@ export const scadenzaPayload = (s: Scadenza, userId: string) => ({
   notice_days: s.preavviso,
   note: s.nota ?? "",
   archived: s.archiviata,
+  calendar_event: s.calendario ?? null,
 });
 
 export function toRecurring(r: RecurringRow): Recurring {
