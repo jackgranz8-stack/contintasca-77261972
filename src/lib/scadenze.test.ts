@@ -144,7 +144,7 @@ describe("segnaPagata", () => {
   });
 
   it("funziona anche con stati salvati prima delle scadenze", () => {
-    const vecchio = { ...initialState(), scadenze: undefined };
+    const { scadenze: _nessuna, ...vecchio } = initialState();
     expect(segnaPagata(vecchio, "s1", { importo: 1, data: OGGI })).toBe(vecchio);
   });
 });
