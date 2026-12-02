@@ -43,6 +43,7 @@ import {
 } from "@/lib/scadenze";
 import type { Recurring, Scadenza, Transaction } from "@/lib/types";
 import type { Rif } from "@/lib/trasforma";
+import { DESKTOP_QUERY, useIsDesktop } from "@/hooks/use-desktop";
 import { EmptyState } from "@/components/EmptyState";
 import { ConfirmPopup } from "@/components/ConfirmPopup";
 import { AddExpenseModal, type TipoInserimento } from "@/components/AddExpenseModal";
@@ -112,7 +113,12 @@ function ScadenzePage() {
   const oggi = todayISO();
   const lista = useMemo(() => attive(state), [state]);
 
-  const [vista, setVista] = useState<"mese" | "lista">("mese");
+  // Su computer c'è posto per calendario e lista insieme; sul telefono si
+  // parte dalla lista, più leggibile su uno schermo stretto.
+  const desk = useIsDesktop();
+  const [vista, setVista] = useState<"mese" | "lista">(() =>
+    typeof window !== "undefined" && window.matchMedia(DESKTOP_QUERY).matches ? "mese" : "lista",
+  );
   const [mese, setMese] = useState(currentMonth());
   const [giornoSel, setGiornoSel] = useState<string | null>(null);
   const [filtro, setFiltro] = useState<TipoEvento | "tutto">("tutto");
@@ -210,6 +216,10 @@ function ScadenzePage() {
       <li
         key={e.chiave}
         onDoubleClick={() => modifica(e)}
+        // Sul telefono non c'è il passaggio del mouse: un tocco apre la modifica.
+        onClick={(ev) => {
+          if (!desk && !(ev.target as HTMLElement).closest("button")) modifica(e);
+        }}
         className="group flex items-center gap-3 rounded-xl px-2 py-2.5 hover:bg-surface-2/50"
       >
         <span
@@ -237,7 +247,7 @@ function ScadenzePage() {
           </p>
         </div>
         <span className="text-sm font-semibold whitespace-nowrap">{eur(e.importo)}</span>
-        <div className="flex items-center gap-0.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
+        <div className="hidden items-center gap-0.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 desk:flex">
           {e.ricorrente && (
             <button
               type="button"
@@ -279,7 +289,7 @@ function ScadenzePage() {
             Pagata
           </button>
         ) : (
-          <span className="w-[62px]" aria-hidden />
+          <span className="hidden w-[62px] desk:block" aria-hidden />
         )}
       </li>
     );
@@ -287,8 +297,8 @@ function ScadenzePage() {
 
   /* ---------- blocchi ---------- */
   const riquadri = (
-    <div className="grid grid-cols-3 gap-4">
-      <div className="card-surface p-5">
+    <div className="grid grid-cols-2 gap-3 desk:grid-cols-3 desk:gap-4">
+      <div className="card-surface p-4 desk:p-5">
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <CalendarClock size={14} /> Prossimi 30 giorni
         </p>
@@ -299,7 +309,7 @@ function ScadenzePage() {
             : `${prossimi.numero} ${prossimi.numero === 1 ? "spesa" : "spese"} fra scadenze, ricorrenti e spese future`}
         </p>
       </div>
-      <div className="card-surface p-5">
+      <div className="card-surface p-4 desk:p-5">
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <PiggyBank size={14} /> Fondo scadenze
         </p>
@@ -312,7 +322,7 @@ function ScadenzePage() {
         </p>
       </div>
       <div
-        className="card-surface p-5"
+        className="card-surface col-span-2 p-4 desk:col-span-1 desk:p-5"
         style={
           inRitardo.length
             ? { borderColor: "color-mix(in oklab, var(--danger) 45%, transparent)" }
@@ -340,7 +350,7 @@ function ScadenzePage() {
   );
 
   const filtri = (
-    <div className="flex flex-wrap gap-2">
+    <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 desk:flex-wrap desk:overflow-visible">
       {(["tutto", "scadenza", "ricorrente", "programmata"] as const).map((t) => {
         const attivo = filtro === t;
         const n = t === "tutto" ? eventi.length : conteggi[t];
@@ -349,7 +359,7 @@ function ScadenzePage() {
             key={t}
             type="button"
             onClick={() => setFiltro(t)}
-            className={`rounded-full border px-3.5 py-1.5 text-xs ${
+            className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs ${
               attivo
                 ? "border-primary bg-surface-2 text-foreground"
                 : "border-border text-muted-foreground"
@@ -453,7 +463,9 @@ function ScadenzePage() {
         })}
       </div>
       <p className="mt-3 text-[11px] text-muted-foreground">
-        Clic su un giorno per vederne le spese · doppio clic per aggiungere una scadenza
+        {desk
+          ? "Clic su un giorno per vederne le spese · doppio clic per aggiungere una scadenza"
+          : "Tocca un giorno per vederne le spese"}
       </p>
     </section>
   );
@@ -609,8 +621,9 @@ function ScadenzePage() {
 
   return (
     <div className="space-y-5">
-      <header className="flex flex-wrap items-center gap-3">
-        <div>
+      {/* pr-12 sul telefono: in alto a destra c'è la bolla del profilo. */}
+      <header className="flex flex-wrap items-center gap-3 pr-12 desk:pr-0">
+        <div className="basis-full desk:basis-auto">
           <h1 className="text-2xl font-semibold tracking-tight">Scadenze</h1>
           <p className="text-xs text-muted-foreground">
             Scadenze, spese ricorrenti e spese future: tutto ciò che deve ancora arrivare.
@@ -619,7 +632,7 @@ function ScadenzePage() {
         <div
           role="tablist"
           aria-label="Vista"
-          className="ml-auto flex overflow-hidden rounded-xl border border-border text-xs"
+          className="flex overflow-hidden rounded-xl border border-border text-xs desk:ml-auto"
         >
           {(["mese", "lista"] as const).map((v) => (
             <button
@@ -654,7 +667,7 @@ function ScadenzePage() {
           onClick={() => setNuovo({ tipo: "spesa", data: null })}
           aria-label="Nuova spesa"
           title="Nuova spesa (poi scegli: spesa, ricorrente o scadenza)"
-          className="lime-fill flex h-9 w-9 items-center justify-center rounded-xl"
+          className="lime-fill hidden h-9 w-9 items-center justify-center rounded-xl desk:flex"
         >
           <Plus size={20} strokeWidth={2.6} />
         </button>
@@ -663,7 +676,14 @@ function ScadenzePage() {
       {riquadri}
       {filtri}
 
-      {vista === "mese" ? (
+      {!desk ? (
+        /* Telefono: una colonna, prima ciò che si cerca più spesso. */
+        <div className="space-y-4">
+          {vista === "mese" && calendario}
+          {elenco}
+          {ricorrenti}
+        </div>
+      ) : vista === "mese" ? (
         <div className="grid items-start gap-5 desk:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
           <div className="space-y-5">
             {calendario}

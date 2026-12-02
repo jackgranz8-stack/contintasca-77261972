@@ -248,7 +248,8 @@ function StoricoPage() {
 
   const intestazionePagina = (
     <>
-      <div className="flex items-center justify-between gap-3">
+      {/* pr-12 sul telefono: in alto a destra c'è la bolla del profilo. */}
+      <div className="flex items-center justify-between gap-3 pr-12 desk:pr-0">
         <h1 className="text-2xl font-semibold tracking-tight">Storico</h1>
         {/* Domande libere sulle spese (components/ChiediSpese). */}
         <button
@@ -424,126 +425,6 @@ function StoricoPage() {
           Esporta in Excel
         </button>
       </div>
-    </>
-  );
-  const prossimeBox = (
-    <>
-      {/* Prossime spese: sezione a parte, collassabile, sopra la lista. Unisce
-          le spese inserite con data futura e le ricorrenti che non sono ancora
-          scattate questo mese (queste ultime non esistono nei dati finché non
-          scattano: sono una proiezione, vedi lib/previsioni.ts). */}
-      {prossime.length > 0 && (
-        <section className="card-surface overflow-hidden">
-          <button
-            onClick={() => setProssimeAperte((v) => !v)}
-            className="flex w-full items-center gap-3 px-4 py-3.5 text-left"
-            aria-expanded={prossimeAperte}
-          >
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
-              <CalendarClock size={15} />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-sm font-medium">Prossime spese ({prossime.length})</span>
-              <span className="block text-[11px] text-muted-foreground">
-                {eur(prossimeTotale)} in arrivo · non ancora conteggiate
-              </span>
-            </span>
-            <ChevronDown
-              size={16}
-              className={`shrink-0 text-muted-foreground transition-transform duration-300 ${
-                prossimeAperte ? "rotate-180" : ""
-              }`}
-            />
-          </button>
-          <div
-            className={`grid transition-[grid-template-rows] duration-300 ease-out ${
-              prossimeAperte ? "grid-rows-[1fr]" : "grid-rows-[0fr]"
-            }`}
-          >
-            <div className="overflow-hidden">
-              <ul className="space-y-2 px-4 pb-4 desk:pt-2">
-                {prossime.map((p) => {
-                  const c = state.categorie.find((x) => x.id === p.categoria);
-                  const Icon = iconFor(c?.icona ?? "wallet");
-                  const ricorrente = p.fonte === "ricorrente";
-                  return (
-                    <li key={p.id}>
-                      <SwipeToDelete
-                        id={p.id}
-                        openId={openSwipeId}
-                        onOpenChange={setOpenSwipeId}
-                        className="rounded-xl border border-dashed border-border bg-surface/50"
-                        label={
-                          ricorrente
-                            ? `Elimina la ricorrenza ${p.nota}`
-                            : `Elimina ${p.nota || c?.nome || "spesa prevista"}`
-                        }
-                        onDelete={() => {
-                          // Due cose diverse: una spesa prevista inserita a mano
-                          // è una transazione singola; una ricorrente è la regola
-                          // che le genera tutte. Eliminarle non ha lo stesso peso,
-                          // quindi si chiede conferma con parole diverse.
-                          if (ricorrente) setRicDaEliminare(p.ricorrenteId ?? null);
-                          else setDaEliminare(p.id);
-                        }}
-                      >
-                        <div className="flex items-center gap-3 px-3 py-2.5">
-                          <span
-                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
-                            style={{
-                              backgroundColor: `${c?.colore ?? "#9AA6A0"}18`,
-                              color: c?.colore ?? "#9AA6A0",
-                            }}
-                          >
-                            <Icon size={14} />
-                          </span>
-                          <div className="min-w-0 flex-1">
-                            <p className="flex items-center gap-1.5 truncate text-sm text-muted-foreground">
-                              <span className="truncate">{p.nota || (c?.nome ?? "Spesa")}</span>
-                              {ricorrente && (
-                                <span
-                                  title="Spesa ricorrente non ancora scattata"
-                                  aria-label="Spesa ricorrente non ancora scattata"
-                                  className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary"
-                                >
-                                  <Repeat size={10} />
-                                </span>
-                              )}
-                            </p>
-                            <p className="text-[11px] text-muted-foreground">
-                              {formatDay(p.data)} · {c?.nome ?? "Categoria eliminata"}
-                            </p>
-                          </div>
-                          <span className="text-sm font-semibold text-muted-foreground">
-                            {eur(p.importo)}
-                          </span>
-                          <button
-                            onClick={() => {
-                              if (ricorrente) {
-                                const r = state.ricorrenti.find((x) => x.id === p.ricorrenteId);
-                                if (r) setRicDaModificare(r);
-                                return;
-                              }
-                              // Le previste manuali SONO transazioni vere (con data
-                              // futura): si modificano con lo stesso foglio delle altre.
-                              const t = state.transazioni.find((x) => x.id === p.id);
-                              if (t) setDaModificare(t);
-                            }}
-                            className="p-1.5 text-muted-foreground"
-                            aria-label={ricorrente ? "Modifica ricorrenza" : "Modifica"}
-                          >
-                            <Pencil size={16} />
-                          </button>
-                        </div>
-                      </SwipeToDelete>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          </div>
-        </section>
-      )}
     </>
   );
   const finestre = (
@@ -906,7 +787,7 @@ function StoricoPage() {
       {grafico}
       {totale}
       {esportaBtn}
-      {prossimeBox}
+      {/* Le prossime spese ora stanno nella sezione Scadenze. */}
       <section className="space-y-2">
         {filtrate.length === 0 && (
           <EmptyState

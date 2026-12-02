@@ -160,9 +160,8 @@ function BudgetPage() {
    * DISPOSIZIONE
    * Telefono: una colonna. Computer: in alto i due riquadri di riepilogo
    * affiancati; sotto le categorie su due colonne e "Aggiungi categoria".
-   * Le spese ricorrenti su computer stanno nella sezione Scadenze (qui sono
-   * nascoste); sul telefono restano qui. L'ordine nel codice resta quello
-   * del telefono.
+   * Le spese ricorrenti stanno nella sezione Scadenze (qui sono nascoste).
+   * L'ordine nel codice resta quello del telefono.
    */
   return (
     <div className="space-y-4 desk:grid desk:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] desk:items-start desk:gap-5 desk:space-y-0">
@@ -380,8 +379,8 @@ function BudgetPage() {
       {/* Vetro invece della scheda piena delle categorie: le ricorrenti non
           sono "una categoria in più", sono un meccanismo che agisce su tutte.
           Il materiale diverso lo dice senza bisogno di spiegarlo. */}
-      {/* Su computer le ricorrenti si gestiscono nella sezione Scadenze. */}
-      <section className="glass-card overflow-hidden desk:hidden">
+      {/* Le ricorrenti ora si gestiscono nella sezione Scadenze (telefono e computer). */}
+      <section className="glass-card hidden overflow-hidden">
         <button
           onClick={() => setRicorrentiAperte((v) => !v)}
           className="flex w-full items-center gap-3 px-4 py-3.5 text-left"

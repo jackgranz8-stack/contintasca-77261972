@@ -7,6 +7,7 @@ import { segnalaPresenza } from "@/lib/presenza";
 import { Onboarding } from "./Onboarding";
 import { BottomNav } from "./BottomNav";
 import { SideNav } from "./SideNav";
+import { ProfiloBolla } from "./ProfiloBolla";
 import { AddExpenseModal } from "./AddExpenseModal";
 import { FaceIdGate } from "./FaceIdGate";
 
@@ -202,6 +203,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="app-frame">
         {/* Menu laterale: visibile solo su computer (vedi .app-sidebar). */}
         <SideNav onAdd={apriAggiungi} />
+        {/* Profilo su telefono: bolla di vetro in alto a destra. */}
+        <ProfiloBolla />
         <div className="app-scroll">
           {/* safe-x: margini laterali che diventano più larghi in orizzontale
               sugli iPhone con la tacca, così il contenuto non ci finisce sotto.
