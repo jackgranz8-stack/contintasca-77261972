@@ -39,6 +39,8 @@ import { TrendBars } from "@/components/TrendBars";
 import { Donut } from "@/components/Donut";
 import { SwipeToDelete } from "@/components/SwipeToDelete";
 import { RiepilogoMese } from "@/components/RiepilogoMese";
+import { PagaScadenzaModal } from "@/components/ScadenzaModal";
+import type { Scadenza } from "@/lib/types";
 import { useIsDesktop } from "@/hooks/use-desktop";
 import { etichettaDistanza, prossimiEventi } from "@/lib/scadenze";
 
@@ -70,6 +72,7 @@ function HomePage() {
   const [mese, setMese] = useState(currentMonth());
   const [catSel, setCatSel] = useState<string | "all">("all");
   const [openSwipeTipId, setOpenSwipeTipId] = useState<string | null>(null);
+  const [daPagare, setDaPagare] = useState<Scadenza | null>(null);
   // Mese del riepilogo aperto dal consiglio "Riepilogo di …" (null = chiuso).
   const [riepilogoMese, setRiepilogoMese] = useState<string | null>(null);
 
@@ -274,6 +277,17 @@ function HomePage() {
                         </p>
                       </div>
                       <span className="text-sm font-semibold">{eur(e.importo)}</span>
+                      <button
+                        type="button"
+                        onClick={() => setDaPagare(e.scadenza ?? null)}
+                        className={`rounded-lg px-2.5 py-1 text-xs font-medium ${
+                          scaduta
+                            ? "lime-fill"
+                            : "border border-border hover:border-primary hover:text-primary"
+                        }`}
+                      >
+                        Pagata
+                      </button>
                     </li>
                   );
                 })}
@@ -631,6 +645,7 @@ function HomePage() {
         )}
       </section>
       <RiepilogoMese mese={riepilogoMese} onClose={() => setRiepilogoMese(null)} />
+      <PagaScadenzaModal scadenza={daPagare} onClose={() => setDaPagare(null)} />
     </div>
   );
 }

@@ -19,7 +19,13 @@ import {
 import { useApp } from "@/lib/store";
 import { iconFor } from "@/lib/icons";
 import { MONTHS, currentMonth, eur, monthLabel, shiftMonth, todayISO } from "@/lib/format";
-import { etichettaCadenza, fromISO, prossimaOccorrenza, toISO } from "@/lib/ricorrenze";
+import {
+  etichettaCadenza,
+  fromISO,
+  prossimaOccorrenza,
+  toISO,
+  ultimoGiornoDelMese,
+} from "@/lib/ricorrenze";
 import {
   attive,
   etichettaDistanza,
@@ -35,6 +41,7 @@ import type { Recurring, Scadenza, Transaction } from "@/lib/types";
 import type { Rif } from "@/lib/trasforma";
 import { useIsDesktop } from "@/hooks/use-desktop";
 import { ConfirmPopup } from "@/components/ConfirmPopup";
+import { SwipeToDelete } from "@/components/SwipeToDelete";
 import { AddExpenseModal, type TipoInserimento } from "@/components/AddExpenseModal";
 import { EditRecurringModal } from "@/components/EditRecurringModal";
 import { PagaScadenzaModal, ScadenzaModal } from "@/components/ScadenzaModal";
@@ -74,9 +81,6 @@ const giornoEsteso = (iso: string) => {
 /** Cosa sta per essere eliminato (una delle tre cose). */
 type DaEliminare = { tipo: TipoEvento; id: string; nome: string };
 
-/** Quante righe si vedono prima di "Mostra tutte". */
-const RIGHE_CORTE = 5;
-
 /** Importo breve per le caselle del calendario: "250€", "1,2k". */
 const eurBreve = (n: number) =>
   n >= 1000 ? `${(n / 1000).toFixed(1).replace(".", ",")}k` : `${Math.round(n)}€`;
@@ -94,8 +98,8 @@ const alMese = (r: Recurring) =>
  * ricorrenti (si registrano da sole) e spese con data futura.
  *
  * Tre viste, poche parole:
- * - IN ARRIVO: un'unica lista in ordine di data. Si vedono le prime righe,
- *   il resto con "Mostra tutte".
+ * - IN ARRIVO: un'unica lista in ordine di data. Si vede tutto ciò che cade
+ *   entro fine mese, il resto con "Mostra tutte".
  * - CALENDARIO: il mese con, in ogni giorno, quanto c'è da pagare (più il
  *   giorno è carico, più la casella è colorata) e il totale del mese. Toccando
  *   un giorno se ne vede l'elenco sotto.
@@ -115,6 +119,8 @@ function ScadenzePage() {
   const [giornoSel, setGiornoSel] = useState<string | null>(null);
   const [tutteArrivo, setTutteArrivo] = useState(false);
   const [tutteRic, setTutteRic] = useState(false);
+  // Riga aperta con lo swipe (telefono): una alla volta, come nel resto dell'app.
+  const [swipeAperto, setSwipeAperto] = useState<string | null>(null);
 
   const [formAperto, setFormAperto] = useState(false);
   const [daModificare, setDaModificare] = useState<Scadenza | null>(null);
@@ -157,6 +163,9 @@ function ScadenzePage() {
   const fondo = fondoMensile(lista, oggi);
   const inRitardo = scadute(lista, oggi);
   const eventi = useMemo(() => prossimiEventi(state, oggi), [state, oggi]);
+  /* Elenchi: si vede tutto ciò che cade entro fine mese; il resto su richiesta. */
+  const fineMese = ultimoGiornoDelMese(currentMonth());
+  const eventiMese = eventi.filter((e) => e.data <= fineMese);
 
   /* Calendario: le 6 settimane visibili e cosa cade in ogni giorno. */
   const giorni = useMemo(() => giorniCalendario(mese), [mese]);
@@ -213,6 +222,8 @@ function ScadenzePage() {
         ),
     [state.ricorrenti, oggi],
   );
+  // Le ricorrenti che scattano entro fine mese; le altre (e quelle in pausa) su richiesta.
+  const ricorrentiMese = ricorrenti.filter(({ prossima }) => prossima && prossima <= fineMese);
   const totaleRicMese = state.ricorrenti.filter((r) => r.attiva).reduce((a, r) => a + alMese(r), 0);
 
   const nuova = (data: string | null = null) => setNuovo({ tipo: "scadenza", data });
@@ -246,16 +257,8 @@ function ScadenzePage() {
   /* ---------- una riga: nome, quando, importo; poco altro ---------- */
   const riga = (e: Evento) => {
     const scaduta = e.tipo === "scadenza" && e.prossima && e.data < oggi;
-    return (
-      <li
-        key={e.chiave}
-        onDoubleClick={() => modifica(e)}
-        onClick={(ev) => {
-          // Sul telefono non c'è il passaggio del mouse: un tocco apre la modifica.
-          if (!desk && !(ev.target as HTMLElement).closest("button")) modifica(e);
-        }}
-        className="group flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-surface-2/50"
-      >
+    const corpo = (
+      <>
         {iconaCategoria(e.categoria)}
         <div className="min-w-0 flex-1">
           <p className="flex items-center gap-1.5 truncate text-sm">
@@ -306,6 +309,39 @@ function ScadenzePage() {
         ) : (
           <span className="hidden w-[60px] desk:block" aria-hidden />
         )}
+      </>
+    );
+    if (desk) {
+      return (
+        <li
+          key={e.chiave}
+          onDoubleClick={() => modifica(e)}
+          className="group flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-surface-2/50"
+        >
+          {corpo}
+        </li>
+      );
+    }
+    // Telefono: tocco = modifica, swipe a sinistra = elimina.
+    return (
+      <li key={e.chiave}>
+        <SwipeToDelete
+          id={e.chiave}
+          openId={swipeAperto}
+          onOpenChange={setSwipeAperto}
+          className="rounded-xl"
+          label={`Elimina ${e.nome}`}
+          onDelete={() => elimina(e)}
+        >
+          <div
+            onClick={(ev) => {
+              if (!(ev.target as HTMLElement).closest("button")) modifica(e);
+            }}
+            className="flex items-center gap-3 px-2 py-2"
+          >
+            {corpo}
+          </div>
+        </SwipeToDelete>
       </li>
     );
   };
@@ -339,10 +375,13 @@ function ScadenzePage() {
         </div>
       ) : (
         <>
-          <ul className="space-y-0.5">
-            {(tutteArrivo ? eventi : eventi.slice(0, RIGHE_CORTE)).map(riga)}
-          </ul>
-          {mostraTutte(tutteArrivo, eventi.length - RIGHE_CORTE, setTutteArrivo)}
+          {!tutteArrivo && eventiMese.length === 0 && (
+            <p className="px-2 py-3 text-xs text-muted-foreground">
+              Niente entro la fine del mese.
+            </p>
+          )}
+          <ul className="space-y-0.5">{(tutteArrivo ? eventi : eventiMese).map(riga)}</ul>
+          {mostraTutte(tutteArrivo, eventi.length - eventiMese.length, setTutteArrivo)}
         </>
       )}
     </div>
@@ -372,39 +411,58 @@ function ScadenzePage() {
       ) : (
         <>
           <ul className="space-y-0.5">
-            {(tutteRic ? ricorrenti : ricorrenti.slice(0, RIGHE_CORTE)).map(({ r, prossima }) => (
-              <li
-                key={r.id}
-                onClick={(ev) => {
-                  if (!(ev.target as HTMLElement).closest("button")) setRicDaModificare(r);
-                }}
-                className="group flex cursor-pointer items-center gap-3 rounded-xl px-2 py-2 hover:bg-surface-2/50"
-              >
-                <span className={r.attiva ? "" : "opacity-40"}>{iconaCategoria(r.categoria)}</span>
-                <div className="min-w-0 flex-1">
-                  <p className={`truncate text-sm ${r.attiva ? "" : "text-muted-foreground"}`}>
-                    {r.nome}
-                  </p>
-                  <p className="truncate text-[11px] text-muted-foreground">
-                    {r.attiva
-                      ? `${etichettaCadenza(r)}${prossima ? ` · prossima ${giornoEsteso(prossima)}` : ""}`
-                      : "In pausa"}
-                  </p>
-                </div>
-                <span className="text-sm font-semibold whitespace-nowrap">{eur(r.importo)}</span>
-                <button
-                  type="button"
-                  onClick={() => updateRecurring(r.id, { attiva: !r.attiva })}
-                  title={r.attiva ? "Metti in pausa" : "Riattiva"}
-                  aria-label={r.attiva ? `Metti in pausa ${r.nome}` : `Riattiva ${r.nome}`}
-                  className="rounded-lg p-1.5 text-muted-foreground hover:bg-surface-2 hover:text-foreground"
+            {(tutteRic ? ricorrenti : ricorrentiMese).map(({ r, prossima }) => (
+              <li key={r.id}>
+                <SwipeToDelete
+                  id={`ric:${r.id}`}
+                  openId={swipeAperto}
+                  onOpenChange={setSwipeAperto}
+                  className="rounded-xl"
+                  label={`Elimina ${r.nome}`}
+                  onDelete={() => setDaEliminare({ tipo: "ricorrente", id: r.id, nome: r.nome })}
                 >
-                  {r.attiva ? <Pause size={15} /> : <Play size={15} />}
-                </button>
+                  <div
+                    onClick={(ev) => {
+                      if (!(ev.target as HTMLElement).closest("button")) setRicDaModificare(r);
+                    }}
+                    className="group flex cursor-pointer items-center gap-3 px-2 py-2 hover:bg-surface-2/50"
+                  >
+                    <span className={r.attiva ? "" : "opacity-40"}>
+                      {iconaCategoria(r.categoria)}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className={`truncate text-sm ${r.attiva ? "" : "text-muted-foreground"}`}>
+                        {r.nome}
+                      </p>
+                      <p className="truncate text-[11px] text-muted-foreground">
+                        {r.attiva
+                          ? `${etichettaCadenza(r)}${prossima ? ` · prossima ${giornoEsteso(prossima)}` : ""}`
+                          : "In pausa"}
+                      </p>
+                    </div>
+                    <span className="text-sm font-semibold whitespace-nowrap">
+                      {eur(r.importo)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => updateRecurring(r.id, { attiva: !r.attiva })}
+                      title={r.attiva ? "Metti in pausa" : "Riattiva"}
+                      aria-label={r.attiva ? `Metti in pausa ${r.nome}` : `Riattiva ${r.nome}`}
+                      className="rounded-lg p-1.5 text-muted-foreground hover:bg-surface-2 hover:text-foreground"
+                    >
+                      {r.attiva ? <Pause size={15} /> : <Play size={15} />}
+                    </button>
+                  </div>
+                </SwipeToDelete>
               </li>
             ))}
           </ul>
-          {mostraTutte(tutteRic, ricorrenti.length - RIGHE_CORTE, setTutteRic)}
+          {!tutteRic && ricorrentiMese.length === 0 && (
+            <p className="px-2 py-3 text-xs text-muted-foreground">
+              Nessuna entro la fine del mese.
+            </p>
+          )}
+          {mostraTutte(tutteRic, ricorrenti.length - ricorrentiMese.length, setTutteRic)}
         </>
       )}
     </div>
