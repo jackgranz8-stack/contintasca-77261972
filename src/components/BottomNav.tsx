@@ -5,8 +5,7 @@ import { useApp } from "@/lib/store";
 import { attive, scadute } from "@/lib/scadenze";
 
 type Slot =
-  | { kind: "link"; to: string; label: string; icon: typeof Home }
-  | { kind: "add"; label: string };
+  { kind: "link"; to: string; label: string; icon: typeof Home } | { kind: "add"; label: string };
 
 /**
  * Le cinque posizioni della barra. Il "+" sta in mezzo, come su Instagram:
