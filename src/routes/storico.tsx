@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { eRecente } from "@/lib/recenti";
+import { NumeroEuro } from "@/components/NumeroEuro";
 import { createFileRoute } from "@tanstack/react-router";
 import { toast } from "sonner";
 import {
@@ -398,7 +400,9 @@ function StoricoPage() {
           Totale {meseLabel}
           {catLabel}
         </p>
-        <p className="mt-1 text-3xl font-semibold tracking-tight">{eur(sum(filtrate))}</p>
+        <p className="mt-1 text-3xl font-semibold tracking-tight tabular-nums">
+          <NumeroEuro valore={sum(filtrate)} />
+        </p>
         <p className="mt-1 text-xs text-muted-foreground">
           {filtrate.length} {filtrate.length === 1 ? "transazione" : "transazioni"}
         </p>
@@ -800,7 +804,7 @@ function StoricoPage() {
               id={t.id}
               openId={openSwipeId}
               onOpenChange={setOpenSwipeId}
-              className="card-surface"
+              className={`card-surface ${eRecente(t.id) ? "riga-entra" : ""}`}
               label={`Elimina ${t.nota || c?.nome || "transazione"}`}
               onDelete={() => setDaEliminare(t.id)}
             >

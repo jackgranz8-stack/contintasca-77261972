@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 import { eliminaScontrino } from "./scontrini";
+import { segnaRecente } from "./recenti";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
 import { db } from "@/integrations/external/client";
@@ -524,6 +525,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       update,
       addTransaction: (t) => {
         const id = uid();
+        segnaRecente(id);
         update((s) => ({ ...s, transazioni: [...s.transazioni, { ...t, id }] }));
         return id;
       },
@@ -609,6 +611,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         update((s) => ({ ...s, scadenze: (s.scadenze ?? []).filter((x) => x.id !== id) })),
       pagaScadenza: (id, pagamento) => {
         const spesaId = uid();
+        segnaRecente(spesaId);
         update((s) => segnaPagata(s, id, pagamento, spesaId));
         return spesaId;
       },

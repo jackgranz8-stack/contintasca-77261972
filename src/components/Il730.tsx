@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { NumeroEuro } from "./NumeroEuro";
 import {
   ChevronDown,
   ExternalLink,
@@ -104,7 +105,9 @@ export function Il730() {
         <p className="text-xs text-muted-foreground">
           Spese {anno} · dichiarazione 730/{anno + 1}
         </p>
-        <p className="mt-1 text-2xl font-semibold">{eur(totaleDetrazione)}</p>
+        <p className="mt-1 text-2xl font-semibold tabular-nums">
+          <NumeroEuro valore={totaleDetrazione} />
+        </p>
         <p className="text-xs text-muted-foreground">
           di detrazione stimata su {eur(totaleSpese)} di spese segnate nel 730
         </p>

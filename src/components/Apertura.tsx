@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useNumeroAnimato } from "@/hooks/use-numero-animato";
 
 /**
  * APERTURA DELL'APP
@@ -44,10 +45,7 @@ export function useNumeroDopoApertura(valore: number, durata = 800): number {
   const [mostrato, setMostrato] = useState(() => (inCorso() ? 0 : valore));
   const animando = useRef(inCorso());
   useEffect(() => {
-    if (!animando.current) {
-      setMostrato(valore);
-      return;
-    }
+    if (!animando.current) return;
     let raf = 0;
     const parti = () => {
       const inizio = performance.now();
@@ -66,7 +64,9 @@ export function useNumeroDopoApertura(valore: number, durata = 800): number {
       cancelAnimationFrame(raf);
     };
   }, [valore, durata]);
-  return mostrato;
+  // Finita l'apertura, i cambi successivi scorrono come gli altri numeri.
+  const fluido = useNumeroAnimato(valore);
+  return animando.current ? mostrato : fluido;
 }
 
 /** Vero se l'apertura va mostrata (prima volta in questa sessione, movimento ok). */
