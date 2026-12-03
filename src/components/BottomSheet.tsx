@@ -197,10 +197,11 @@ export function BottomSheet({
 
   // Montato su <body>: se restasse dentro la pagina, quando la pagina
   // arretra (scala) il foglio verrebbe rimpicciolito e spostato fuori schermo.
+  // z-[70]: sopra il pannello del Profilo (z 60), da cui si aprono molti fogli.
   return createPortal(
     <div
       data-overlay
-      className={`fixed inset-0 z-50 flex justify-center overscroll-none transition-[padding] duration-250 ease-out motion-reduce:transition-none ${
+      className={`fixed inset-0 z-[70] flex justify-center overscroll-none transition-[padding] duration-250 ease-out motion-reduce:transition-none ${
         desk ? "items-center p-8" : "items-end"
       }`}
       style={desk ? undefined : { paddingBottom: tastiera.coperto }}

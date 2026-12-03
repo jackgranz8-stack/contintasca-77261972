@@ -59,7 +59,7 @@ export function ConfirmPopup({
   return createPortal(
     <div
       data-overlay
-      className="fixed inset-0 z-50 flex items-center justify-center overscroll-none px-6"
+      className="fixed inset-0 z-[80] flex items-center justify-center overscroll-none px-6"
     >
       <button
         aria-label="Annulla"
