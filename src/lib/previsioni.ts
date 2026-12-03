@@ -1,12 +1,13 @@
 import type { AppState, Transaction } from "./types";
 import { currentMonth, monthKey, todayISO } from "./format";
 import { giornoDopo, occorrenzeTra, ultimoGiornoDelMese } from "./ricorrenze";
+import { attive, occorrenzeTra as occorrenzeScadenze, scadute } from "./scadenze";
 
 /**
  * SPESE PREVISTE
  *
  * "Previsto" = soldi che stanno per uscire ma non sono ancora usciti. Viene da
- * due fonti diverse, che qui vengono unite in un unico elenco perché
+ * tre fonti diverse, che qui vengono unite in un unico elenco perché
  * all'utente interessa il quadro completo di quello che lo aspetta:
  *
  * 1. MANUALI — transazioni inserite con una data successiva a oggi (es. un
@@ -18,6 +19,11 @@ import { giornoDopo, occorrenzeTra, ultimoGiornoDelMese } from "./ricorrenze";
  *    di scattare (runRecurring in store.tsx crea la transazione vera solo il
  *    giorno stesso), quindi vanno calcolate al volo. Non sono transazioni
  *    salvate: sono una proiezione.
+ *
+ * 3. SCADENZE — quelle della sezione Scadenze (mutuo, bollo, assicurazione…)
+ *    non ancora segnate pagate. Quando si pagano diventano una transazione
+ *    vera e la scadenza passa alla data successiva, quindi non si contano mai
+ *    due volte. Quelle già scadute e non pagate restano nel mese in corso.
  *
  * Le ricorrenti vengono proiettate SOLO sul mese in corso, di proposito:
  * spingersi sui mesi futuri aggiungerebbe incertezza (l'importo può cambiare,
@@ -36,7 +42,7 @@ export type Previsione = {
   categoria: string;
   data: string; // YYYY-MM-DD
   nota: string;
-  fonte: "manuale" | "ricorrente";
+  fonte: "manuale" | "ricorrente" | "scadenza";
   /** Presente solo per fonte "ricorrente": serve ad aprire la ricorrenza giusta. */
   ricorrenteId?: string;
 };
@@ -96,8 +102,36 @@ export function ricorrentiInAttesa(state: AppState, oggi = todayISO()): Previsio
   return out;
 }
 
+const daScadenza = (
+  sc: { id: string; nome: string; importo: number; categoria: string },
+  data: string,
+): Previsione => ({
+  id: `sc:${sc.id}:${data}`,
+  importo: sc.importo,
+  categoria: sc.categoria,
+  data,
+  nota: sc.nome,
+  fonte: "scadenza",
+});
+
 /**
- * Tutte le spese previste di un dato mese, dalle due fonti unite.
+ * Scadenze non pagate che cadono nel mese (da oggi in poi). Nel mese in corso
+ * si aggiungono anche quelle già scadute e non ancora pagate.
+ */
+export function scadenzeInAttesa(state: AppState, mk: string, oggi = todayISO()): Previsione[] {
+  const fine = ultimoGiornoDelMese(mk);
+  const inizio = `${mk}-01` > oggi ? `${mk}-01` : oggi;
+  const out =
+    inizio > fine
+      ? []
+      : occorrenzeScadenze(attive(state), inizio, fine).map((o) => daScadenza(o.scadenza, o.data));
+  if (mk === currentMonth())
+    out.push(...scadute(attive(state), oggi).map((sc) => daScadenza(sc, sc.data)));
+  return out;
+}
+
+/**
+ * Tutte le spese previste di un dato mese, dalle tre fonti unite.
  * Ordinate per data crescente: le più imminenti per prime.
  */
 export function previsteDelMese(state: AppState, mk: string, oggi = todayISO()): Previsione[] {
@@ -115,7 +149,9 @@ export function previsteDelMese(state: AppState, mk: string, oggi = todayISO()):
   // Le ricorrenti si proiettano solo sul mese in corso (vedi nota in cima).
   const ricorrenti = mk === currentMonth() ? ricorrentiInAttesa(state, oggi) : [];
 
-  return [...manuali, ...ricorrenti].sort((a, b) => (a.data < b.data ? -1 : 1));
+  return [...manuali, ...ricorrenti, ...scadenzeInAttesa(state, mk, oggi)].sort((a, b) =>
+    a.data < b.data ? -1 : 1,
+  );
 }
 
 /**
@@ -132,7 +168,8 @@ export function prossimePreviste(state: AppState, oggi = todayISO()): Previsione
     nota: t.nota,
     fonte: "manuale" as const,
   }));
-  return [...manuali, ...ricorrentiInAttesa(state, oggi)].sort((a, b) =>
+  const scad = attive(state).map((sc) => daScadenza(sc, sc.data));
+  return [...manuali, ...ricorrentiInAttesa(state, oggi), ...scad].sort((a, b) =>
     a.data < b.data ? -1 : 1,
   );
 }

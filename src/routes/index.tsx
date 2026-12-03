@@ -611,9 +611,19 @@ function HomePage() {
                                   <Repeat size={10} />
                                 </span>
                               )}
+                              {p.fonte === "scadenza" && (
+                                <span
+                                  title="Scadenza non ancora pagata"
+                                  aria-label="Scadenza non ancora pagata"
+                                  className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary"
+                                >
+                                  <CalendarClock size={10} />
+                                </span>
+                              )}
                             </p>
                             <p className="text-[11px] text-muted-foreground">
-                              {formatDay(p.data)} · prevista
+                              {formatDay(p.data)} ·{" "}
+                              {p.fonte === "scadenza" && p.data < oggi ? "scaduta" : "prevista"}
                             </p>
                           </div>
                           <span className="text-sm font-semibold text-muted-foreground">

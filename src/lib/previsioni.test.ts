@@ -191,3 +191,39 @@ describe("runRecurring — il bug segnalato: creare una ricorrente il giorno ste
     expect(created).toBe(0);
   });
 });
+
+describe("scadenze tra le previste", () => {
+  const mese = currentMonth();
+  const g = (d: number) => `${mese}-${String(d).padStart(2, "0")}`;
+  const conScadenza = (data: string, ogniMesi: number | null = 1) => ({
+    ...stato(),
+    scadenze: [
+      {
+        id: "mutuo",
+        nome: "Mutuo",
+        categoria: stato().categorie[0]?.id ?? "x",
+        importo: 650,
+        data,
+        ogniMesi,
+        preavviso: 3,
+        nota: "",
+        archiviata: false,
+      },
+    ],
+  });
+
+  it("una scadenza del mese non pagata è prevista", () => {
+    const p = previsteDelMese(conScadenza(g(20)), mese, g(15));
+    expect(p.map((x) => x.fonte)).toContain("scadenza");
+    expect(sommaPreviste(p)).toBe(650);
+  });
+
+  it("una scadenza scaduta e non pagata resta nel mese in corso", () => {
+    const p = previsteDelMese(conScadenza(g(5), null), mese, g(15));
+    expect(sommaPreviste(p)).toBe(650);
+  });
+
+  it("compare anche tra le prossime spese", () => {
+    expect(prossimePreviste(conScadenza(g(20)), g(15))).toHaveLength(1);
+  });
+});
