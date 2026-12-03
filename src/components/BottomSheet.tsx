@@ -93,12 +93,12 @@ export function BottomSheet({
     const html = document.documentElement;
     fogliAperti += 1;
     html.style.setProperty("--origine-foglio", `${window.scrollY + window.innerHeight / 2}px`);
-    html.dataset.foglioAperto = "";
+    html.dataset["foglioAperto"] = "";
     return () => {
       fogliAperti -= 1;
       if (fogliAperti <= 0) {
         fogliAperti = 0;
-        delete html.dataset.foglioAperto;
+        delete html.dataset["foglioAperto"];
       }
     };
   }, [open, desk, fullScreen]);
