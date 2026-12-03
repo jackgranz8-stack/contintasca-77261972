@@ -44,6 +44,11 @@ const inCorso = () => aperturaPrevista() && !conclusa;
 export function useNumeroDopoApertura(valore: number, durata = 800): number {
   const [mostrato, setMostrato] = useState(() => (inCorso() ? 0 : valore));
   const animando = useRef(inCorso());
+  // Valore sempre aggiornato: se i dati cambiano durante la salita, il numero
+  // arriva comunque a quello giusto (prima restava bloccato a 0).
+  const obiettivo = useRef(valore);
+  obiettivo.current = valore;
+  const [, ridisegna] = useState(0);
   useEffect(() => {
     if (!animando.current) return;
     let raf = 0;
@@ -52,21 +57,33 @@ export function useNumeroDopoApertura(valore: number, durata = 800): number {
       const passo = (ora: number) => {
         const t = Math.min(1, (ora - inizio) / durata);
         const e = 1 - Math.pow(1 - t, 4);
-        setMostrato(Math.round(valore * e * 100) / 100);
+        setMostrato(Math.round(obiettivo.current * e * 100) / 100);
         if (t < 1) raf = requestAnimationFrame(passo);
-        else animando.current = false;
+        else {
+          animando.current = false;
+          ridisegna((n) => n + 1);
+        }
       };
       raf = requestAnimationFrame(passo);
     };
-    window.addEventListener(EVENTO_FINE, parti, { once: true });
+    // L'apertura potrebbe essere già finita (o saltata): si parte subito.
+    if (conclusa) parti();
+    else window.addEventListener(EVENTO_FINE, parti, { once: true });
     return () => {
       window.removeEventListener(EVENTO_FINE, parti);
       cancelAnimationFrame(raf);
     };
-  }, [valore, durata]);
-  // Finita l'apertura, i cambi successivi scorrono come gli altri numeri.
+  }, [durata]);
+
   const fluido = useNumeroAnimato(valore);
   return animando.current ? mostrato : fluido;
+}
+
+/** Chiude l'apertura per tutti (anche se la bolla sparisce senza animazione). */
+function concludi() {
+  if (conclusa) return;
+  conclusa = true;
+  window.dispatchEvent(new Event(EVENTO_FINE));
 }
 
 /** Vero se l'apertura va mostrata (prima volta in questa sessione, movimento ok). */
@@ -89,7 +106,12 @@ export function Apertura({ pronta, onFine }: { pronta: boolean; onFine: () => vo
   // La bolla resta almeno MINIMO millisecondi.
   useEffect(() => {
     const t = window.setTimeout(() => setAttesaFatta(true), MINIMO);
-    return () => window.clearTimeout(t);
+    return () => {
+      window.clearTimeout(t);
+      // Bolla tolta prima del tempo (es. schermata di accesso): il numero in
+      // Home non deve restare in attesa per sempre.
+      concludi();
+    };
   }, []);
 
   // Dati pronti (e tempo minimo passato): la bolla si apre e scopre l'app.
@@ -102,10 +124,7 @@ export function Apertura({ pronta, onFine }: { pronta: boolean; onFine: () => vo
       /* nulla */
     }
     // Il numero in Home parte mentre la bolla si apre.
-    const via = window.setTimeout(() => {
-      conclusa = true;
-      window.dispatchEvent(new Event(EVENTO_FINE));
-    }, DURATA_USCITA / 2);
+    const via = window.setTimeout(concludi, DURATA_USCITA / 2);
     const t = window.setTimeout(() => fineRef.current(), DURATA_USCITA);
     return () => {
       window.clearTimeout(via);

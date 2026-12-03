@@ -23,6 +23,7 @@ import {
 import { sum, txInMonth, useApp } from "@/lib/store";
 import { prossimePreviste, sommaPreviste, txRealizzate } from "@/lib/previsioni";
 import { SwipeToDelete } from "@/components/SwipeToDelete";
+import { ConMenuRapido } from "@/components/MenuRapido";
 
 import {
   eur,
@@ -31,6 +32,7 @@ import {
   monthLabel,
   monthChipLabel,
   monthKey,
+  shiftMonth,
   todayISO,
 } from "@/lib/format";
 import { iconFor } from "@/lib/icons";
@@ -46,6 +48,7 @@ import { ChiediSpese } from "@/components/ChiediSpese";
 import { contieneTesto } from "@/lib/descrizioni";
 import type { Recurring, Transaction } from "@/lib/types";
 import { useIsDesktop } from "@/hooks/use-desktop";
+import { useSwipeMese } from "@/hooks/use-swipe-mese";
 
 /** Colonne per cui si può ordinare la tabella dello storico (solo computer). */
 type ColonnaOrdine = "data" | "nota" | "categoria" | "importo";
@@ -393,9 +396,19 @@ function StoricoPage() {
       </section>
     </>
   );
+  // Swipe sul totale: con un solo mese selezionato passa al mese prima / dopo.
+  const meseUnico = !periodoRange && meseSel.size === 1 ? (meseArr[0] ?? null) : null;
+  const spostaMese = (delta: number) =>
+    meseUnico && setMeseSel(new Set([shiftMonth(meseUnico, delta)]));
+  const swipeMese = useSwipeMese({
+    onPrecedente: () => spostaMese(-1),
+    onSuccessivo: () => spostaMese(1),
+    puoPrecedente: meseUnico !== null && meseUnico > (mesiDisponibili.at(-1) ?? meseUnico),
+    puoSuccessivo: meseUnico !== null && meseUnico < monthKey(new Date()),
+  });
   const totale = (
     <>
-      <section className="card-hero p-5">
+      <section {...swipeMese} className={`card-hero p-5 ${swipeMese.className}`}>
         <p className="text-xs text-muted-foreground">
           Totale {meseLabel}
           {catLabel}
@@ -808,7 +821,25 @@ function StoricoPage() {
               label={`Elimina ${t.nota || c?.nome || "transazione"}`}
               onDelete={() => setDaEliminare(t.id)}
             >
-              <div className="flex items-center gap-3 px-4 py-3">
+              <ConMenuRapido
+                titolo={t.nota || c?.nome || "Spesa"}
+                voci={[
+                  { etichetta: "Modifica", icona: Pencil, onClick: () => setDaModificare(t) },
+                  {
+                    etichetta: "Duplica",
+                    icona: Copy,
+                    onClick: () =>
+                      setDaDuplicare({ importo: t.importo, categoria: t.categoria, nota: t.nota }),
+                  },
+                  {
+                    etichetta: "Elimina",
+                    icona: Trash2,
+                    pericolosa: true,
+                    onClick: () => setDaEliminare(t.id),
+                  },
+                ]}
+                className="flex items-center gap-3 px-4 py-3"
+              >
                 <span
                   className="flex h-9 w-9 items-center justify-center rounded-full"
                   style={{
@@ -853,7 +884,7 @@ function StoricoPage() {
                 >
                   <Pencil size={16} />
                 </button>
-              </div>
+              </ConMenuRapido>
             </SwipeToDelete>
           );
         })}

@@ -1453,3 +1453,222 @@ html[data-foglio-aperto] .app-scroll {
     animation: none;
   }
 }
+
+/* ==================================================================
+ * VETRO LIQUIDO (bolla del profilo, barra in basso, barra del titolo)
+ *
+ * Più vicino al "Liquid Glass" di Apple: poco colore e poca sfocatura, così
+ * dietro si vedono i colori veri; i bordi fanno da lente con luci e
+ * riflessi (in alto a sinistra più forti, in basso a destra più deboli) e
+ * un filo di dispersione colorata ai margini. Nei browser per il web la
+ * rifrazione vera (il contenuto che si piega sui bordi) non è disponibile su
+ * iPhone: la si imita con le luci del bordo.
+ * ================================================================== */
+:root {
+  --lg-tinta: oklch(0.17 0.014 152 / 0.32);
+  --lg-luce: oklch(1 0 0 / 0.55);
+  --lg-luce-debole: oklch(1 0 0 / 0.16);
+  --lg-ombra: oklch(0 0 0 / 0.35);
+}
+:root.light {
+  --lg-tinta: oklch(1 0 0 / 0.34);
+  --lg-luce: oklch(1 0 0 / 0.95);
+  --lg-luce-debole: oklch(1 0 0 / 0.5);
+  --lg-ombra: oklch(0.22 0.016 152 / 0.22);
+}
+
+.app-nav,
+.profilo-bolla,
+.barra-titolo {
+  background-color: var(--lg-tinta);
+  -webkit-backdrop-filter: blur(12px) saturate(210%) brightness(1.06);
+  backdrop-filter: blur(12px) saturate(210%) brightness(1.06);
+  box-shadow:
+    /* lente: luce forte dall'alto a sinistra, riflesso tenue in basso a destra */
+    inset 1px 1.5px 0.5px -0.5px var(--lg-luce),
+    inset -1px -1.5px 0.5px -0.5px var(--lg-luce-debole),
+    /* spessore del vetro */ inset 0 0 0 0.5px var(--lg-luce-debole),
+    inset 0 0 18px -6px var(--lg-luce-debole),
+    /* appoggio sulla pagina */ 0 10px 30px -12px var(--lg-ombra),
+    0 1px 3px -1px var(--lg-ombra);
+}
+
+/* Dispersione: un filo iridescente lungo il bordo, come la luce che si
+   scompone nel vetro spesso. Solo il bordo, il centro resta trasparente. */
+.app-nav::before,
+.profilo-bolla::before,
+.barra-titolo::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  background: conic-gradient(
+    from 200deg,
+    oklch(0.85 0.12 200 / 0.55),
+    oklch(1 0 0 / 0.05) 18%,
+    oklch(0.88 0.14 130 / 0.5) 38%,
+    oklch(1 0 0 / 0.05) 55%,
+    oklch(0.85 0.12 330 / 0.45) 75%,
+    oklch(1 0 0 / 0.05) 90%,
+    oklch(0.85 0.12 200 / 0.55)
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: 0.7;
+}
+
+/* Deformazione più "liquida": premendo la bolla si gonfia e si schiaccia,
+   lasciandola torna con una molla più lenta e morbida. */
+.profilo-bolla {
+  transition:
+    transform 720ms cubic-bezier(0.3, 1.7, 0.5, 1),
+    border-radius 720ms cubic-bezier(0.3, 1.7, 0.5, 1),
+    opacity 220ms ease-out;
+}
+.profilo-bolla:active {
+  transform: scale(1.16, 1.04);
+  border-radius: 46% 54% 50% 50% / 52% 48% 52% 48%;
+  transition-duration: 320ms;
+  transition-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* --- Barra del titolo compatto (components/TitoloCompatto.tsx) ---- */
+.barra-titolo {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 6px);
+  left: 50%;
+  z-index: 39;
+  max-width: calc(100% - 8rem);
+  padding: 8px 18px;
+  border-radius: 9999px;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--color-foreground);
+  isolation: isolate;
+  transform: translate(-50%, -140%) scale(0.9);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform 520ms cubic-bezier(0.34, 1.4, 0.64, 1),
+    opacity 220ms ease-out;
+}
+.barra-titolo[data-visibile="true"] {
+  transform: translate(-50%, 0) scale(1);
+  opacity: 1;
+}
+
+/* --- Tira giù per aggiornare (components/TiraPerAggiornare.tsx) --- */
+.tira-bolla {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) - 44px);
+  left: 50%;
+  z-index: 38;
+  width: 40px;
+  height: 40px;
+  margin-left: -20px;
+  border-radius: 9999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background:
+    radial-gradient(circle at 32% 28%, rgb(255 255 255 / 0.55), transparent 45%),
+    linear-gradient(145deg, #b6ee6a, #5fcf63);
+  box-shadow: 0 8px 20px -8px rgb(95 207 99 / 0.6);
+  pointer-events: none;
+}
+.tira-bolla svg {
+  color: #173404;
+}
+.tira-bolla[data-gira="true"] svg {
+  animation: tira-gira 800ms linear infinite;
+}
+@keyframes tira-gira {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* --- Menu "tieni premuto" (components/MenuRapido.tsx) -------------- */
+.menu-rapido-velo {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: oklch(0 0 0 / 0.25);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  animation: menu-velo 220ms ease-out both;
+}
+.menu-rapido {
+  position: fixed;
+  z-index: 61;
+  min-width: 220px;
+  border-radius: 18px;
+  overflow: hidden;
+  background: var(--color-popover);
+  box-shadow: 0 24px 60px -20px oklch(0 0 0 / 0.55);
+  transform-origin: var(--origine-menu, top center);
+  animation: menu-entra 380ms cubic-bezier(0.34, 1.4, 0.64, 1) both;
+}
+@keyframes menu-velo {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes menu-entra {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+}
+.riga-premuta {
+  scale: 1.03;
+  transition: scale 320ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@media (hover: none) {
+  .senza-callout {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+}
+
+/* --- Swipe tra i mesi --------------------------------------------- */
+.swipe-mese {
+  touch-action: pan-y;
+  transition: translate 420ms cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+.swipe-mese[data-trascina="true"] {
+  transition: none;
+}
+
+/* --- Angoli "squircle" (curvatura continua come le icone Apple) ---- */
+@supports (corner-shape: squircle) {
+  .card-surface,
+  .card-hero,
+  .glass-card {
+    corner-shape: squircle;
+    border-radius: 28px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .profilo-bolla,
+  .profilo-bolla:active,
+  .barra-titolo,
+  .swipe-mese {
+    transition: none;
+  }
+  .menu-rapido,
+  .menu-rapido-velo {
+    animation: none;
+  }
+}

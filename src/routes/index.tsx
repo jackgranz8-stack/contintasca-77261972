@@ -30,6 +30,7 @@ import {
   pct,
   barTone,
   uid,
+  shiftMonth,
   spostaGiorni,
   todayISO,
 } from "@/lib/format";
@@ -44,6 +45,7 @@ import { RiepilogoMese } from "@/components/RiepilogoMese";
 import { PagaScadenzaModal } from "@/components/ScadenzaModal";
 import type { Scadenza } from "@/lib/types";
 import { useIsDesktop } from "@/hooks/use-desktop";
+import { useSwipeMese } from "@/hooks/use-swipe-mese";
 import { etichettaDistanza, prossimiEventi } from "@/lib/scadenze";
 
 export const Route = createFileRoute("/")({
@@ -79,6 +81,13 @@ function HomePage() {
   const [riepilogoMese, setRiepilogoMese] = useState<string | null>(null);
 
   const mesi = useMemo(() => lastMonths(6), []);
+  // Swipe sulla card del riepilogo: mese prima / dopo, entro gli ultimi 6 mesi.
+  const swipeMese = useSwipeMese({
+    onPrecedente: () => setMese((m) => shiftMonth(m, -1)),
+    onSuccessivo: () => setMese((m) => shiftMonth(m, 1)),
+    puoPrecedente: mese > (mesi[0] ?? mese),
+    puoSuccessivo: mese < currentMonth(),
+  });
   const oggi = todayISO();
   // Su computer la Home diventa una dashboard a due colonne (vedi il return).
   const desk = useIsDesktop();
@@ -205,7 +214,10 @@ function HomePage() {
       </header>
 
       {/* 1. Riepilogo */}
-      <section className="card-hero p-5 desk:col-start-1 desk:row-start-2 desk:p-6">
+      <section
+        {...swipeMese}
+        className={`card-hero p-5 desk:col-start-1 desk:row-start-2 desk:p-6 ${swipeMese.className}`}
+      >
         <p className="text-xs text-muted-foreground">
           Speso in {monthLabel(mese)}
           {catSel !== "all" && ` · ${state.categorie.find((c) => c.id === catSel)?.nome}`}
