@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useEffect, useState, type ReactNode } from "react";
 import { useScrollLock } from "@/hooks/use-scroll-lock";
 
@@ -53,7 +54,9 @@ export function ConfirmPopup({
 
   if (!visible) return null;
 
-  return (
+  // Montato su <body>: se restasse dentro la pagina, quando la pagina
+  // arretra (scala) il foglio verrebbe rimpicciolito e spostato fuori schermo.
+  return createPortal(
     <div
       data-overlay
       className="fixed inset-0 z-50 flex items-center justify-center overscroll-none px-6"
@@ -87,6 +90,7 @@ export function ConfirmPopup({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
