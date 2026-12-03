@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { eRecente } from "@/lib/recenti";
 import { useNumeroDopoApertura } from "@/components/Apertura";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -391,7 +392,10 @@ function HomePage() {
                     const c = state.categorie.find((x) => x.id === t.categoria);
                     const Icon = iconFor(c?.icona ?? "wallet");
                     return (
-                      <li key={t.id} className="flex items-center gap-3 py-2.5">
+                      <li
+                        key={t.id}
+                        className={`flex items-center gap-3 py-2.5 ${eRecente(t.id) ? "riga-entra" : ""}`}
+                      >
                         <span
                           className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
                           style={{

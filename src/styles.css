@@ -1336,3 +1336,120 @@
     animation: none;
   }
 }
+
+/* ==================================================================
+ * MOVIMENTO (stile iOS): transizioni tra pagine, fogli, pressione,
+ * righe nuove. Solo trasformazioni e trasparenza: le fa la scheda
+ * grafica, senza ricalcolare la pagina. Niente con "Riduci movimento".
+ * ================================================================== */
+
+/* --- Transizioni tra le pagine (lib/transizioni.ts) --------------- */
+/* Barra in basso e bolla del profilo restano ferme mentre la pagina scorre. */
+.app-nav {
+  view-transition-name: barra-in-basso;
+}
+.profilo-bolla {
+  view-transition-name: bolla-profilo;
+}
+::view-transition-group(root) {
+  animation-duration: 340ms;
+  animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+}
+html:active-view-transition-type(avanti)::view-transition-old(root) {
+  animation: 260ms cubic-bezier(0.32, 0.72, 0, 1) both pagina-esce-sinistra;
+}
+html:active-view-transition-type(avanti)::view-transition-new(root) {
+  animation: 340ms cubic-bezier(0.32, 0.72, 0, 1) both pagina-entra-destra;
+}
+html:active-view-transition-type(indietro)::view-transition-old(root) {
+  animation: 260ms cubic-bezier(0.32, 0.72, 0, 1) both pagina-esce-destra;
+}
+html:active-view-transition-type(indietro)::view-transition-new(root) {
+  animation: 340ms cubic-bezier(0.32, 0.72, 0, 1) both pagina-entra-sinistra;
+}
+@keyframes pagina-esce-sinistra {
+  to {
+    transform: translateX(-28%);
+    opacity: 0.4;
+  }
+}
+@keyframes pagina-entra-destra {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes pagina-esce-destra {
+  to {
+    transform: translateX(28%);
+    opacity: 0.4;
+  }
+}
+@keyframes pagina-entra-sinistra {
+  from {
+    transform: translateX(-100%);
+  }
+}
+
+/* --- Pagina che arretra sotto un foglio (BottomSheet) ------------- */
+.app-scroll {
+  transform-origin: 50% var(--origine-foglio, 50vh);
+  transition:
+    scale 460ms cubic-bezier(0.32, 0.72, 0, 1),
+    translate 460ms cubic-bezier(0.32, 0.72, 0, 1),
+    border-radius 460ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+html[data-foglio-aperto] .app-scroll {
+  scale: 0.94;
+  translate: 0 8px;
+  border-radius: 18px;
+}
+html[data-foglio-aperto],
+html[data-foglio-aperto] body,
+html[data-foglio-aperto] .app-frame {
+  background-color: #000;
+}
+html[data-foglio-aperto] .app-scroll {
+  background-color: var(--color-background);
+}
+
+/* --- Pressione su pulsanti e card (solo touch) -------------------- */
+@media (hover: none) and (pointer: coarse) {
+  :where(button, a, label, [role="button"], .card-surface, .card-hero) {
+    transition: scale 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  :where(button, a, [role="button"]):active:not(:disabled) {
+    scale: 0.96;
+  }
+  :where(.card-surface, .card-hero):active {
+    scale: 0.985;
+  }
+}
+
+/* --- Righe appena aggiunte ---------------------------------------- */
+.riga-entra {
+  animation: riga-entra 420ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+@keyframes riga-entra {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.98);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+  .app-scroll {
+    transition: none;
+  }
+  html[data-foglio-aperto] .app-scroll {
+    scale: none;
+    translate: none;
+  }
+  .riga-entra {
+    animation: none;
+  }
+}

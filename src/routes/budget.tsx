@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { NumeroEuro } from "@/components/NumeroEuro";
 import { createFileRoute } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { Check, ChevronDown, Pause, Pencil, Play, Plus, Repeat } from "lucide-react";
@@ -208,7 +209,9 @@ function BudgetPage() {
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-xs text-muted-foreground">Budget totale mensile</p>
-              <p className="mt-1 text-3xl font-semibold tracking-tight">{eur(totale)}</p>
+              <p className="mt-1 text-3xl font-semibold tracking-tight tabular-nums">
+                <NumeroEuro valore={totale} />
+              </p>
               <p className="mt-1 text-xs text-muted-foreground">
                 somma di {state.categorie.length} categorie
               </p>

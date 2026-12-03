@@ -7,6 +7,9 @@ const CLOSE_DRAG_THRESHOLD = 120;
 /** Sotto questa altezza coperta (in px) non è una tastiera: si ignora. */
 const SOGLIA_TASTIERA = 80;
 
+/** Quanti fogli (non a tutto schermo) sono aperti: la pagina arretra finché ce n'è uno. */
+let fogliAperti = 0;
+
 /**
  * Foglio che sale dal basso, in stile iOS: entra/esce con una transizione
  * morbida (nessun salto secco come prima), e si può chiudere anche
@@ -79,6 +82,28 @@ export function BottomSheet({
   useScrollLock(visible);
 
   /*
+   * PAGINA CHE ARRETRA (come su iPhone): mentre il foglio è aperto la pagina
+   * dietro rimpicciolisce un poco, così il foglio sembra stare sopra l'app.
+   * Solo sul telefono e non per i fogli a tutto schermo (la pagina non si
+   * vedrebbe). Con più fogli aperti resta arretrata finché non si chiude
+   * l'ultimo.
+   */
+  useEffect(() => {
+    if (!open || desk || fullScreen || typeof document === "undefined") return;
+    const html = document.documentElement;
+    fogliAperti += 1;
+    html.style.setProperty("--origine-foglio", `${window.scrollY + window.innerHeight / 2}px`);
+    html.dataset.foglioAperto = "";
+    return () => {
+      fogliAperti -= 1;
+      if (fogliAperti <= 0) {
+        fogliAperti = 0;
+        delete html.dataset.foglioAperto;
+      }
+    };
+  }, [open, desk, fullScreen]);
+
+  /*
    * TENDINA SOPRA LA TASTIERA
    *
    * La tendina è ancorata al fondo dello schermo. Su iPhone la tastiera
@@ -135,8 +160,9 @@ export function BottomSheet({
 
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!draggingRef.current) return;
-    const dy = Math.max(0, e.clientY - startYRef.current);
-    setDragY(dy);
+    // Verso il basso segue il dito; verso l'alto oppone resistenza (elastico).
+    const dy = e.clientY - startYRef.current;
+    setDragY(dy >= 0 ? dy : -Math.min(24, Math.sqrt(-dy) * 2.2));
   };
 
   const onPointerUp = () => {
