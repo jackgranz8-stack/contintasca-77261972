@@ -1290,8 +1290,8 @@
   transition: opacity 260ms ease 260ms;
 }
 .apertura-bolla {
-  width: 84px;
-  height: 84px;
+  width: 96px;
+  height: 96px;
   border-radius: 50%;
   background:
     radial-gradient(circle at 32% 28%, rgb(255 255 255 / 0.55), transparent 42%),
@@ -1319,7 +1319,7 @@
   }
 }
 .apertura-conto {
-  font-size: 34px;
+  font-size: 42px;
   font-weight: 600;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
