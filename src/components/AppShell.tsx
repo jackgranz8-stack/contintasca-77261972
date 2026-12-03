@@ -16,6 +16,8 @@ import { Onboarding } from "./Onboarding";
 import { BottomNav } from "./BottomNav";
 import { SideNav } from "./SideNav";
 import { ProfiloBolla } from "./ProfiloBolla";
+import { TitoloCompatto } from "./TitoloCompatto";
+import { TiraPerAggiornare } from "./TiraPerAggiornare";
 import { AddExpenseModal } from "./AddExpenseModal";
 import { FaceIdGate } from "./FaceIdGate";
 import { Apertura, aperturaPrevista } from "./Apertura";
@@ -235,6 +237,9 @@ function AppShellInterno({ children }: { children: ReactNode }) {
         <SideNav onAdd={apriAggiungi} />
         {/* Profilo su telefono: bolla di vetro in alto a destra. */}
         <ProfiloBolla />
+        {/* Titolo che si compatta in una pillola scorrendo, e "tira per aggiornare". */}
+        <TitoloCompatto />
+        <TiraPerAggiornare />
         <div className="app-scroll">
           {/* safe-x: margini laterali che diventano più larghi in orizzontale
               sugli iPhone con la tacca, così il contenuto non ci finisce sotto.
