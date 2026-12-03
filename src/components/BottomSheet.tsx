@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useScrollLock } from "@/hooks/use-scroll-lock";
 import { useIsDesktop } from "@/hooks/use-desktop";
@@ -194,7 +195,9 @@ export function BottomSheet({
         ? "transform 420ms cubic-bezier(0.34,1.56,0.64,1)"
         : "transform 320ms cubic-bezier(0.32,0.72,0,1)";
 
-  return (
+  // Montato su <body>: se restasse dentro la pagina, quando la pagina
+  // arretra (scala) il foglio verrebbe rimpicciolito e spostato fuori schermo.
+  return createPortal(
     <div
       data-overlay
       className={`fixed inset-0 z-50 flex justify-center overscroll-none transition-[padding] duration-250 ease-out motion-reduce:transition-none ${
@@ -263,6 +266,7 @@ export function BottomSheet({
           {children}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

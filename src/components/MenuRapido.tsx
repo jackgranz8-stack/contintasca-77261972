@@ -105,3 +105,32 @@ export function ConMenuRapido({
     </div>
   );
 }
+
+/** Riga che, tenuta premuta a lungo, esegue un'azione (es. apre la modifica). */
+export function TieniPremuto({
+  onTieni,
+  onClick,
+  children,
+  className = "",
+}: {
+  onTieni: () => void;
+  onClick?: ((e: React.MouseEvent) => void) | undefined;
+  children: React.ReactNode;
+  className?: string;
+}) {
+  const [premuta, setPremuta] = useState(false);
+  const gesti = useTieniPremuto(() => {
+    setPremuta(true);
+    window.setTimeout(() => setPremuta(false), 250);
+    onTieni();
+  });
+  return (
+    <div
+      {...gesti}
+      onClick={onClick}
+      className={`senza-callout ${premuta ? "riga-premuta" : ""} ${className}`}
+    >
+      {children}
+    </div>
+  );
+}

@@ -40,6 +40,7 @@ import type { Recurring, Scadenza, Transaction } from "@/lib/types";
 import type { Rif } from "@/lib/trasforma";
 import { useIsDesktop } from "@/hooks/use-desktop";
 import { ConfirmPopup } from "@/components/ConfirmPopup";
+import { TieniPremuto } from "@/components/MenuRapido";
 import { SwipeToDelete } from "@/components/SwipeToDelete";
 import { AddExpenseModal, type TipoInserimento } from "@/components/AddExpenseModal";
 import { EditRecurringModal } from "@/components/EditRecurringModal";
@@ -321,7 +322,7 @@ function ScadenzePage() {
         </li>
       );
     }
-    // Telefono: tocco = modifica, swipe a sinistra = elimina.
+    // Telefono: tieni premuto = modifica, swipe a sinistra = elimina.
     return (
       <li key={e.chiave}>
         <SwipeToDelete
@@ -332,14 +333,9 @@ function ScadenzePage() {
           label={`Elimina ${e.nome}`}
           onDelete={() => elimina(e)}
         >
-          <div
-            onClick={(ev) => {
-              if (!(ev.target as HTMLElement).closest("button")) modifica(e);
-            }}
-            className="flex items-center gap-3 px-2 py-2"
-          >
+          <TieniPremuto onTieni={() => modifica(e)} className="flex items-center gap-3 px-2 py-2">
             {corpo}
-          </div>
+          </TieniPremuto>
         </SwipeToDelete>
       </li>
     );
@@ -420,11 +416,18 @@ function ScadenzePage() {
                   label={`Elimina ${r.nome}`}
                   onDelete={() => setDaEliminare({ tipo: "ricorrente", id: r.id, nome: r.nome })}
                 >
-                  <div
-                    onClick={(ev) => {
-                      if (!(ev.target as HTMLElement).closest("button")) setRicDaModificare(r);
-                    }}
-                    className="group flex cursor-pointer items-center gap-3 px-2 py-2 hover:bg-surface-2/50"
+                  <TieniPremuto
+                    onTieni={() => setRicDaModificare(r)}
+                    // Su computer resta il clic sulla riga; su telefono si tiene premuto.
+                    onClick={
+                      desk
+                        ? (ev) => {
+                            if (!(ev.target as HTMLElement).closest("button"))
+                              setRicDaModificare(r);
+                          }
+                        : undefined
+                    }
+                    className={`group flex items-center gap-3 px-2 py-2 hover:bg-surface-2/50 ${desk ? "cursor-pointer" : ""}`}
                   >
                     <span className={r.attiva ? "" : "opacity-40"}>
                       {iconaCategoria(r.categoria)}
@@ -451,7 +454,7 @@ function ScadenzePage() {
                     >
                       {r.attiva ? <Pause size={15} /> : <Play size={15} />}
                     </button>
-                  </div>
+                  </TieniPremuto>
                 </SwipeToDelete>
               </li>
             ))}
