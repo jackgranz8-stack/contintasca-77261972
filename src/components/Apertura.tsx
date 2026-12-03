@@ -3,21 +3,18 @@ import { useEffect, useRef, useState } from "react";
 /**
  * APERTURA DELL'APP
  *
- * Mentre l'app carica i dati: una bolla verde "liquida" che respira e, sotto,
- * un contatore che scorre velocissimo da 1.000.000 € a 0 €. Quando il
- * contatore è a zero e i dati sono pronti, la bolla si allarga fino a coprire
- * lo schermo e svanisce scoprendo l'app.
+ * Mentre l'app carica i dati: una bolla verde "liquida" che respira. Quando i
+ * dati sono pronti la bolla si allarga fino a coprire lo schermo e svanisce
+ * scoprendo l'app, mentre in Home lo speso del mese sale da 0 al valore vero.
+ * La bolla resta almeno un attimo (MINIMO), così non è un lampo.
  *
  * Si vede una volta per apertura dell'app (non a ogni cambio di pagina). Con
  * "Riduci movimento" attivo non c'è animazione.
  */
 
 const CHIAVE = "ct-apertura-vista";
-const DA = 1_000_000;
-const DURATA_CONTO = 1100;
+const MINIMO = 450;
 const DURATA_USCITA = 520;
-
-const formato = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 0 });
 
 /** Avvisa chi aspetta la fine dell'apertura (il numero in Home che sale). */
 const EVENTO_FINE = "ct-apertura-fine";
@@ -84,30 +81,20 @@ export function aperturaDaMostrare(): boolean {
 }
 
 export function Apertura({ pronta, onFine }: { pronta: boolean; onFine: () => void }) {
-  const [valore, setValore] = useState(DA);
-  const [contato, setContato] = useState(false);
+  const [attesaFatta, setAttesaFatta] = useState(false);
   const [uscita, setUscita] = useState(false);
   const fineRef = useRef(onFine);
   fineRef.current = onFine;
 
-  // Il contatore: parte veloce e rallenta arrivando a zero.
+  // La bolla resta almeno MINIMO millisecondi.
   useEffect(() => {
-    let raf = 0;
-    const inizio = performance.now();
-    const passo = (ora: number) => {
-      const t = Math.min(1, (ora - inizio) / DURATA_CONTO);
-      const e = 1 - Math.pow(1 - t, 3);
-      setValore(Math.round(DA * (1 - e)));
-      if (t < 1) raf = requestAnimationFrame(passo);
-      else setContato(true);
-    };
-    raf = requestAnimationFrame(passo);
-    return () => cancelAnimationFrame(raf);
+    const t = window.setTimeout(() => setAttesaFatta(true), MINIMO);
+    return () => window.clearTimeout(t);
   }, []);
 
-  // Contatore a zero e dati pronti: la bolla si apre e scopre l'app.
+  // Dati pronti (e tempo minimo passato): la bolla si apre e scopre l'app.
   useEffect(() => {
-    if (!contato || !pronta) return;
+    if (!attesaFatta || !pronta) return;
     setUscita(true);
     try {
       sessionStorage.setItem(CHIAVE, "1");
@@ -124,7 +111,7 @@ export function Apertura({ pronta, onFine }: { pronta: boolean; onFine: () => vo
       window.clearTimeout(via);
       window.clearTimeout(t);
     };
-  }, [contato, pronta]);
+  }, [attesaFatta, pronta]);
 
   return (
     <div
@@ -133,9 +120,6 @@ export function Apertura({ pronta, onFine }: { pronta: boolean; onFine: () => vo
       aria-label="Caricamento di Conti in Tasca"
     >
       <div className="apertura-bolla" aria-hidden />
-      <p className="apertura-conto" aria-hidden>
-        {formato.format(valore)} <span>€</span>
-      </p>
     </div>
   );
 }

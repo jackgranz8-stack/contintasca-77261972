@@ -1275,7 +1275,7 @@
 }
 
 /* ------------------------------------------------------------------
- * APERTURA (components/Apertura.tsx): bolla liquida + contatore.
+ * APERTURA (components/Apertura.tsx): bolla liquida che si apre sull'app.
  * ------------------------------------------------------------------ */
 .apertura {
   position: fixed;
@@ -1285,7 +1285,6 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 28px;
   background: var(--background);
   transition: opacity 260ms ease 260ms;
 }
@@ -1318,18 +1317,6 @@
     transform: scale(0.95);
   }
 }
-.apertura-conto {
-  font-size: 42px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-  color: var(--foreground);
-  transition: opacity 200ms ease;
-}
-.apertura-conto span {
-  color: var(--muted-foreground);
-  font-weight: 500;
-}
 /* Uscita: la bolla si allarga fino a coprire lo schermo, poi tutto svanisce. */
 .apertura-esce {
   opacity: 0;
@@ -1338,9 +1325,6 @@
 .apertura-esce .apertura-bolla {
   animation: none;
   transform: scale(28);
-}
-.apertura-esce .apertura-conto {
-  opacity: 0;
 }
 /* Attesa breve (aperture successive): la bolla, più piccola. */
 .apertura-bolla-piccola {
