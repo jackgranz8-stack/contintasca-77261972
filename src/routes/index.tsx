@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useNumeroDopoApertura } from "@/components/Apertura";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import {
@@ -89,6 +90,8 @@ function HomePage() {
   const txFiltrate =
     catSel === "all" ? txMeseReali : txMeseReali.filter((t) => t.categoria === catSel);
   const speso = sum(txFiltrate);
+  // All'apertura dell'app il numero sale da 0 mentre la bolla si apre.
+  const spesoMostrato = useNumeroDopoApertura(speso);
 
   // Previsto = transazioni future inserite a mano + ricorrenti non ancora
   // scattate (queste ultime non esistono nei dati finché non scattano, quindi
@@ -206,7 +209,9 @@ function HomePage() {
           Speso in {monthLabel(mese)}
           {catSel !== "all" && ` · ${state.categorie.find((c) => c.id === catSel)?.nome}`}
         </p>
-        <p className="mt-1 text-4xl font-semibold tracking-tight desk:text-5xl">{eur(speso)}</p>
+        <p className="mt-1 text-4xl font-semibold tracking-tight tabular-nums desk:text-5xl">
+          {eur(spesoMostrato)}
+        </p>
         <div className="mt-4">
           <ProgressBar
             value={speso}
