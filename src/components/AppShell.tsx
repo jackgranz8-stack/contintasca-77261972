@@ -1,4 +1,12 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useApp } from "@/lib/store";
 import { isFaceIdEnabled } from "@/lib/webauthn";
@@ -10,11 +18,35 @@ import { SideNav } from "./SideNav";
 import { ProfiloBolla } from "./ProfiloBolla";
 import { AddExpenseModal } from "./AddExpenseModal";
 import { FaceIdGate } from "./FaceIdGate";
+import { Apertura, aperturaPrevista } from "./Apertura";
 
 const UiContext = createContext<{ openAdd: () => void }>({ openAdd: () => {} });
 export const useUi = () => useContext(UiContext);
 
 export function AppShell({ children }: { children: ReactNode }) {
+  const { loaded, account } = useApp();
+  // Apertura (bolla + contatore): una volta per apertura dell'app, non sulle
+  // pagine di accesso.
+  // Si decide sul dispositivo (non nel rendering lato server), prima che lo
+  // schermo venga disegnato.
+  const [apertura, setApertura] = useState(false);
+  useLayoutEffect(() => {
+    if (aperturaPrevista()) setApertura(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo all'avvio
+  }, []);
+  // Senza account (si va alla pagina di accesso) l'apertura non serve.
+  useEffect(() => {
+    if (loaded && !account) setApertura(false);
+  }, [loaded, account]);
+  return (
+    <>
+      <AppShellInterno>{children}</AppShellInterno>
+      {apertura && <Apertura pronta={loaded && !!account} onFine={() => setApertura(false)} />}
+    </>
+  );
+}
+
+function AppShellInterno({ children }: { children: ReactNode }) {
   const { state, loaded, loadError, retryLoad, account, syncing, offlinePending } = useApp();
   const [addOpen, setAddOpen] = useState(false);
   const primerRef = useRef<HTMLInputElement | null>(null);
@@ -154,15 +186,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   // La pagina di accesso ha un layout autonomo (nessun onboarding, nessuna nav).
   if (isAuthRoute) return <>{children}</>;
 
+  // Durante il caricamento la schermata è vuota: sopra c'è l'apertura
+  // (components/Apertura.tsx), oppure, alle aperture successive, un attimo
+  // di attesa con la sola bolla.
   if (!loaded || !account) {
     return (
       <div className="app-frame flex items-center justify-center">
-        <span
-          aria-hidden
-          className="inline-block animate-spin text-4xl leading-none font-bold text-primary"
-        >
-          €
-        </span>
+        <span aria-hidden className="apertura-bolla apertura-bolla-piccola" />
       </div>
     );
   }
