@@ -114,7 +114,7 @@ function ScadenzePage() {
   const lista = useMemo(() => attive(state), [state]);
   const desk = useIsDesktop();
 
-  const [scheda, setScheda] = useState<"arrivo" | "calendario" | "ricorrenti">("arrivo");
+  const [scheda, setScheda] = useState<"arrivo" | "calendario" | "ricorrenti">("calendario");
   const [mese, setMese] = useState(currentMonth());
   const [giornoSel, setGiornoSel] = useState<string | null>(null);
   const [tutteArrivo, setTutteArrivo] = useState(false);
@@ -511,6 +511,9 @@ function ScadenzePage() {
           const sel = g === giornoSel;
           const totale = ev.reduce((a, e) => a + e.importo, 0);
           const scaduta = ev.some((e) => e.tipo === "scadenza" && e.prossima && e.data < oggi);
+          // Giorni con qualcosa da pagare (scadenze) in un colore a parte; quelli
+          // con sole uscite automatiche (ricorrenti) restano verdi.
+          const daPagare = ev.some((e) => e.tipo === "scadenza");
           // Più il giorno pesa, più la casella si colora (minimo visibile 12%).
           const intensita = ev.length ? 12 + Math.round((totale / maxGiorno) * 30) : 0;
           const weekend = i % 7 >= 5;
@@ -530,8 +533,8 @@ function ScadenzePage() {
                 ev.length
                   ? {
                       backgroundColor: `color-mix(in oklab, ${
-                        scaduta ? "var(--danger)" : "var(--primary)"
-                      } ${intensita}%, transparent)`,
+                        scaduta ? "var(--danger)" : daPagare ? "var(--warn)" : "var(--primary)"
+                      } ${daPagare && !scaduta ? intensita + 10 : intensita}%, transparent)`,
                     }
                   : undefined
               }
@@ -565,6 +568,20 @@ function ScadenzePage() {
           );
         })}
       </div>
+
+      <p className="mt-2 flex items-center gap-3 px-1 text-[10px] text-muted-foreground">
+        <span className="flex items-center gap-1">
+          <span className="h-2 w-2 rounded-full bg-warn" /> Da pagare
+        </span>
+        <span className="flex items-center gap-1">
+          <span className="h-2 w-2 rounded-full bg-primary" /> Automatiche
+        </span>
+        {inRitardo.length > 0 && (
+          <span className="flex items-center gap-1">
+            <span className="h-2 w-2 rounded-full bg-danger" /> Scadute
+          </span>
+        )}
+      </p>
 
       {/* Il giorno scelto: cosa c'è, oppure il modo di aggiungerci qualcosa. */}
       {giornoSel && (
@@ -605,7 +622,8 @@ function ScadenzePage() {
       className="flex gap-1 rounded-2xl bg-surface-2 p-1 text-xs"
     >
       {voci.map((v) => {
-        const attiva = scheda === v;
+        // Su computer il calendario è sempre visibile: lì vale come "In arrivo".
+        const attiva = scheda === v || (desk && scheda === "calendario" && v === "arrivo");
         const Icon = v === "arrivo" ? List : v === "calendario" ? CalendarDays : Repeat;
         return (
           <button
@@ -671,7 +689,7 @@ function ScadenzePage() {
         </div>
       ) : (
         <>
-          {linguette(["arrivo", "calendario", "ricorrenti"])}
+          {linguette(["calendario", "arrivo", "ricorrenti"])}
           {scheda === "calendario" ? (
             calendario
           ) : (
